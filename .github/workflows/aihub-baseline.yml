@@ -1,0 +1,75 @@
+name: AIHUB upstream baseline
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: rikkahub/rikkahub
+          ref: 2435dbdf4690fe26d424b8d1ab778bcde9c6cd75
+          persist-credentials: false
+      - name: Prepare own Firebase debug configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          raw = os.environ.get('GOOGLE_SERVICES_JSON', '')
+          if not raw:
+              raise SystemExit('Set GOOGLE_SERVICES_JSON for your own Firebase debug app before building.')
+          try:
+              data = json.loads(raw)
+              packages = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in data.get('client', [])]
+          except (ValueError, AttributeError, TypeError):
+              raise SystemExit('Invalid GOOGLE_SERVICES_JSON; content omitted.')
+          if 'me.rerere.rikkahub.debug' not in packages:
+              raise SystemExit('Firebase configuration must include me.rerere.rikkahub.debug.')
+          Path('app/google-services.json').write_text(raw)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: jetbrains
+          java-version: '21'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: android-actions/setup-android@v3
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web-ui/pnpm-lock.yaml
+      - name: Install web dependencies
+        working-directory: web-ui
+        run: pnpm install --frozen-lockfile
+      - name: Build unchanged original
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          mkdir -p build-evidence
+          git rev-parse HEAD > build-evidence/upstream-commit.txt
+          java -version 2> build-evidence/java-version.txt
+          ./gradlew :app:assembleGithubDebug --no-daemon --console=plain -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
+          test -s build-evidence/apk-sha256.txt
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rikkahub-baseline-debug
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-build-evidence
+          path: build-evidence/
+          if-no-files-found: ignore
