@@ -108,3 +108,13 @@ first account’s local data. The next patch adds a fail-closed account switch
 boundary and a DAO count for local memory. It does not claim per-account isolation
 or enable account UI. A proper implementation must cover the database, message
 attachments, FTS, backup/export, live sessions and settings together.
+
+## Next storage preparation
+
+`AccountStorageNamespace` derives deterministic opaque names for a future
+per-account Room database and file root from the server-verified user_id. Guest
+continues using the existing `rikka_hub` database. The namespace is not yet
+connected to `AppDatabaseFactory` or `FilesManager`: switching the database
+without restarting the current application-wide singletons would be unsafe.
+The next integration must create an account-scoped component graph, close the
+old graph on switch, and carry file paths, FTS, backup and in-flight work with it.
