@@ -126,3 +126,9 @@ application continues to use its guest database and paths. Before binding it,
 all consumers of `context.filesDir`, settings, backup, FTS, workspaces and
 in-flight tasks must receive an account-specific context/graph. The caller must
 only supply `user_id` returned from a verified server profile.
+
+`FilesManager` now accepts an explicit `filesRoot` and resolves managed uploads,
+images, scans, and deletions under that root. The default remains the existing
+guest files directory, so current users keep their data paths. An account graph
+can pass `AccountLocalStore.filesRoot` together with a repository built from
+that account's database. This parameter is not wired into the live app yet.
