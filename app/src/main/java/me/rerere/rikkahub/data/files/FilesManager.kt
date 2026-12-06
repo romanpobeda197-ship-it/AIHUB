@@ -32,6 +32,7 @@ class FilesManager(
     private val appScope: AppScope,
     private val filesRoot: File = context.filesDir,
 ) {
+    private val managedRoot = ManagedFileRoot(filesRoot)
     companion object {
         private const val TAG = "FilesManager"
     }
@@ -101,11 +102,11 @@ class FilesManager(
     suspend fun getByRelativePath(relativePath: String): ManagedFileEntity? = repository.getByPath(relativePath)
 
     fun getFile(entity: ManagedFileEntity): File =
-        File(filesRoot, entity.relativePath)
+        managedRoot.relative(entity.relativePath)
 
     fun createChatFilesByContents(uris: List<Uri>): List<Uri> {
         val newUris = mutableListOf<Uri>()
-        val dir = filesRoot.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -151,7 +152,7 @@ class FilesManager(
         mimeType: String = "image/png",
     ): List<Uri> {
         val newUris = mutableListOf<Uri>()
-        val dir = filesRoot.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -225,7 +226,7 @@ class FilesManager(
     }
 
     suspend fun countChatFiles(): Pair<Int, Long> = withContext(Dispatchers.IO) {
-        val dir = filesRoot.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             return@withContext Pair(0, 0)
         }
@@ -236,7 +237,7 @@ class FilesManager(
     }
 
     fun createChatTextFile(text: String): UIMessagePart.Document {
-        val dir = filesRoot.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -257,7 +258,7 @@ class FilesManager(
     }
 
     fun getImagesDir(): File {
-        val dir = filesRoot.resolve("images")
+        val dir = managedRoot.folder("images")
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -329,7 +330,7 @@ class FilesManager(
     }
 
     suspend fun syncFolder(folder: String = FileFolders.UPLOAD): SyncResult = withContext(Dispatchers.IO) {
-        val dir = File(filesRoot, folder)
+        val dir = managedRoot.folder(folder)
         val diskFiles = if (dir.exists()) {
             dir.listFiles()?.filter { it.isFile }
                 ?: return@withContext SyncResult(inserted = 0, removed = 0)
@@ -383,7 +384,7 @@ class FilesManager(
     }
 
     suspend fun deleteAll(folder: String = FileFolders.UPLOAD): Boolean = withContext(Dispatchers.IO) {
-        val dir = File(filesRoot, folder)
+        val dir = managedRoot.folder(folder)
         val entries = dir.listFiles()
         if (dir.exists() && entries == null) {
             return@withContext false
@@ -434,7 +435,7 @@ class FilesManager(
     }
 
     private fun createTargetFile(folder: String, displayName: String, mimeType: String?): File {
-        val dir = File(filesRoot, folder)
+        val dir = managedRoot.folder(folder)
         if (!dir.exists()) {
             dir.mkdirs()
         }

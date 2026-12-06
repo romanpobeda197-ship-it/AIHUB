@@ -132,3 +132,5 @@ images, scans, and deletions under that root. The default remains the existing
 guest files directory, so current users keep their data paths. An account graph
 can pass `AccountLocalStore.filesRoot` together with a repository built from
 that account's database. This parameter is not wired into the live app yet.
+Managed file paths are resolved canonically inside that root; traversal,
+absolute paths and symlinks escaping it are rejected before file access.
