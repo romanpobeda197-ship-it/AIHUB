@@ -17,6 +17,9 @@ class KaitHubSessionRepository(
     private val api: KaitHubProfileApi,
     private val store: KaitHubSessionStore,
     private val epochSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val requireSafeAccountSwitch: suspend () -> Unit = {
+        throw IllegalStateException("Account switching requires an isolated local data store")
+    },
 ) {
     private val mutex = Mutex()
     private val mutableProfile = MutableStateFlow<KaitHubProfile?>(null)
@@ -35,6 +38,7 @@ class KaitHubSessionRepository(
 
     /** Internal seam for the OTP integration; does not issue tokens or authenticate phone numbers. */
     internal suspend fun acceptVerifiedSession(session: KaitHubSession): KaitHubProfile = mutex.withLock {
+        requireSafeAccountSwitch()
         mutableProfile.value = null
         store.clear()
         if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")

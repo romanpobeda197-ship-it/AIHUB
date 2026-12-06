@@ -27,7 +27,7 @@ class KaitHubSessionTest {
     @Test
     fun `expired stored session never reaches server`() = runTest {
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ error("Must not call server") }, store) { 200 }
+        val repo = KaitHubSessionRepository({ error("Must not call server") }, store, { 200 }, { })
         assertNull(repo.restore())
         assertNull(store.value)
     }
@@ -36,7 +36,7 @@ class KaitHubSessionTest {
     fun `unauthorized and forbidden sessions are removed`() = runTest {
         for (status in listOf(401, 403)) {
             val store = Store(session)
-            val repo = KaitHubSessionRepository({ throw KaitHubHttpException(status) }, store) { 100 }
+            val repo = KaitHubSessionRepository({ throw KaitHubHttpException(status) }, store, { 100 }, { })
             assertNull(repo.restore())
             assertNull(repo.profile.value)
             assertNull(store.value)
@@ -47,7 +47,7 @@ class KaitHubSessionTest {
     fun `network failure keeps credentials but clears stale profile`() = runTest {
         var offline = false
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ if (offline) throw IOException("offline") else profile }, store) { 100 }
+        val repo = KaitHubSessionRepository({ if (offline) throw IOException("offline") else profile }, store, { 100 }, { })
         assertEquals(profile, repo.restore())
         offline = true
         try {
@@ -63,7 +63,7 @@ class KaitHubSessionTest {
     fun `invalid replacement cannot expose previous account`() = runTest {
         val store = Store(session)
         var reject = false
-        val repo = KaitHubSessionRepository({ if (reject) throw KaitHubHttpException(401) else profile }, store) { 100 }
+        val repo = KaitHubSessionRepository({ if (reject) throw KaitHubHttpException(401) else profile }, store, { 100 }, { })
         repo.restore()
         reject = true
         try {
@@ -80,7 +80,7 @@ class KaitHubSessionTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ started.complete(Unit); release.await(); profile }, store) { 100 }
+        val repo = KaitHubSessionRepository({ started.complete(Unit); release.await(); profile }, store, { 100 }, { })
         val restore = launch { repo.restore() }
         started.await()
         val logout = launch { repo.clearLocalSession() }
@@ -95,7 +95,7 @@ class KaitHubSessionTest {
     fun `session expiring during request is discarded`() = runTest {
         var now = 100L
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ now = 200; profile }, store) { now }
+        val repo = KaitHubSessionRepository({ now = 200; profile }, store, { now }, { })
         assertNull(repo.restore())
         assertNull(store.value)
     }
@@ -103,11 +103,24 @@ class KaitHubSessionTest {
     @Test
     fun `valid session is verified and persisted`() = runTest {
         val store = Store()
-        val repo = KaitHubSessionRepository({ profile }, store) { 100 }
+        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
         assertEquals(profile, repo.acceptVerifiedSession(session))
         assertSame(session, store.value)
         assertEquals(profile, repo.profile.value)
         assertFalse(session.toString().contains("test-token"))
+    }
+
+    @Test
+    fun `new account is blocked by default before old token is cleared`() = runTest {
+        val store = Store(session)
+        val repo = KaitHubSessionRepository({ profile }, store, epochSeconds = { 100 })
+        try {
+            repo.acceptVerifiedSession(KaitHubSession("https://core.example.com", "new-token", 300))
+            fail("Expected account switch guard")
+        } catch (_: IllegalStateException) {
+            assertSame(session, store.value)
+            assertNull(repo.profile.value)
+        }
     }
 
     @Test

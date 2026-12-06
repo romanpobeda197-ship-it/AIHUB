@@ -97,3 +97,14 @@ accessible by integration`; shell push has no credentials. Browser is signed out
 No remote branch, PR, new CI run or APK has been created. The source change is
 preserved as a patch against the baseline SHA above. Grant the GitHub connection
 write access to this repository (including workflows) before continuing CI.
+
+## Account isolation finding
+
+`AppDatabaseFactory` opens one fixed `rikka_hub` database. `ConversationRepository`,
+`MemoryRepository`, FTS, file storage and `ChatService` are application-wide
+singletons. The current schema has assistant identifiers but no KaitHUB account
+identifier. Showing a second account with these repositories would expose the
+first account’s local data. The next patch adds a fail-closed account switch
+boundary and a DAO count for local memory. It does not claim per-account isolation
+or enable account UI. A proper implementation must cover the database, message
+attachments, FTS, backup/export, live sessions and settings together.
