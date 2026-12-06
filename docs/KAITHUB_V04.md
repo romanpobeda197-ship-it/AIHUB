@@ -1,0 +1,99 @@
+# KaitHUB v0.4 — session foundation
+
+## Verified baseline (2026-12-06)
+
+- Android repository: `romanpobeda197-ship-it/AIHUB`, `master`,
+  `b7b84d80cfc0e8a9c5823af15d3e8a4181a83901`.
+- Android `versionName=3.3.1`, `versionCode=198`; these are upstream app versions,
+  not AIHUB Core/product versions. Application ID and signing are unchanged.
+- Successful baseline job: https://github.com/romanpobeda197-ship-it/AIHUB/actions/runs/46537690909
+  with `rikkahub-baseline-debug` artifact. Its workflow checks out upstream
+  `2435dbdf4690fe26d424b8d1ab778bcde9c6cd75`, not the triggering fork SHA.
+- Latest checked Daily Build run 47583324765: check succeeded, build skipped.
+- No KaitHUB auth implementation found in current Android code. Provider OAuth,
+  local web authentication and AiHubMix are separate features.
+- Backend contract below was checked against selected source files in the
+  2026-11-29 v0.2.0 archive, not the live VPS. No secrets/databases extracted.
+- User confirms OTP provider has not been selected. Live server origin remains unknown.
+
+## Implemented in this branch
+
+Files under `app/src/main/java/me/rerere/rikkahub/data/kaithub/`:
+
+1. `KaitHubAccountApi.kt`: HTTPS-origin-only profile transport and DTOs matching
+   the archived `/api/v1/me`; dedicated HTTP client without provider interceptors,
+   automatic redirects, response logging or cookies. Bounded response and timeout.
+2. `AndroidKaitHubSessionStore.kt`: AES-GCM with an Android Keystore key; ciphertext
+   in `noBackupFilesDir`, separate from settings and settings export. Atomic writes.
+3. `KaitHubSessionRepository.kt`: verify before persistence, reject expired sessions,
+   clear rejected credentials, avoid stale profiles on network failure and serialize
+   profile/logout transitions. Local clear is explicitly NOT server revocation.
+4. Unit tests for profile contract, HTTP errors, expiry, replacement, network errors,
+   logout races, origin validation and secret redaction.
+5. `.github/workflows/kaithub-v04.yml`: builds the checked-out fork commit, runs
+   targeted tests and debug APK build using existing Firebase secret. Does not publish
+   a release or change signing. The original baseline workflow is retained.
+
+This is a foundation, not a finished login feature. These classes are deliberately
+not wired into UI, chat, backups, existing provider accounts or MCP. No public token
+entry screen, fabricated OTP endpoint or hardcoded server/owner token is introduced.
+Android Keystore round-trip/corruption/reinstall behaviour still needs device tests.
+
+## Existing API (archive, must verify on VPS)
+
+`GET /api/v1/me`, `Authorization: Bearer <account-token>`:
+
+```json
+{
+  "account": {"user_id":"opaque-id", "username":"name", "role":"user", "scope":"account"},
+  "usage": {"limit":100, "used":2, "remaining":98, "reset_at":1796601600}
+}
+```
+
+Usage counts daily tool calls, not LLM tokens or rubles. MCP tools remain at `/mcp`;
+user identity comes from the token. Do not copy the account token to user-editable,
+exportable MCP settings. The Android session requires an explicit expiry; this must
+come from the future login response, not an assumed 30-day lifetime.
+
+## Proposed API — NOT present or called by this implementation
+
+| Method/path | Request | Result |
+|---|---|---|
+| POST `/api/v1/auth/phone/start` | `phone` (E.164) | `challenge_id`, `expires_at`, `retry_after` |
+| POST `/api/v1/auth/phone/verify` | `challenge_id`, `code` | `access_token`, `expires_at`, `token_type=Bearer` |
+| POST `/api/v1/auth/logout` | account Bearer | revoke current session and its MCP child tokens, 204 |
+| POST `/api/v1/auth/mcp-token` | account Bearer | short-lived `access_token`, `expires_at`, `scope=mcp` |
+
+Times are Unix seconds. Error codes should distinguish invalid/expired code (400),
+invalid session (401), denied account (403), throttling (429 with Retry-After) and
+provider outage (503). Start/verify must enforce attempt, phone and IP limits,
+challenge expiry, one-time consumption and trusted provider confirmation before
+calling `login_verified_identity`. Never accept identity from client phone alone.
+Do not add refresh until the backend implements rotation and revocation semantics.
+
+## Next implementation sequence
+
+1. Confirm VPS origin/current source and real OTP provider/costs. Validate this draft
+   against the actual auth service, if one exists. No production deployment yet.
+2. Implement provider-backed challenge/verify and related session revocation in the
+   backend; retain current memory SQL isolation and existing MCP routes.
+3. Add `KaitHubAccountPage`/ViewModel via the existing settings navigation, CardGroup
+   and Koin modules. Show phone verification, profile/tool limits and explicit logout.
+4. Before enabling account switching, namespace or gate local chat/memory by account;
+   decide how existing guest data remains accessible without leaking to another login.
+5. Connect per-session MCP credentials at connection time, cancel in-flight calls and
+   clear account-owned cached tool/profile data on logout. Never overwrite manual MCP.
+6. Run two-account isolation, expiry/revocation, network and Android Keystore tests;
+   build/install the fork APK and verify update/signing compatibility separately.
+
+## Validation
+
+Local Gradle bootstrap could not download Gradle 9.6.0 (`Network is unreachable`).
+Tests and APK must be confirmed by this branch's GitHub Actions run; source inspection
+or a successful upstream baseline is not proof that the new branch builds.
+
+GitHub write attempt: connector `create_branch` returned HTTP 403, `Resource not
+accessible by integration`; shell push has no credentials. Browser is signed out.
+No remote branch, PR, new CI run or APK has been created. The source change is
+preserved as a patch against the baseline SHA above. Grant the GitHub connection
+write access to this repository (including workflows) before continuing CI.
