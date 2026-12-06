@@ -118,3 +118,11 @@ connected to `AppDatabaseFactory` or `FilesManager`: switching the database
 without restarting the current application-wide singletons would be unsafe.
 The next integration must create an account-scoped component graph, close the
 old graph on switch, and carry file paths, FTS, backup and in-flight work with it.
+
+`AccountLocalStore.open(context, verifiedUserId)` now constructs a distinct Room
+connection and private files root for an already verified account. Its owner
+closes the connection. No active Koin binding uses this yet; the existing
+application continues to use its guest database and paths. Before binding it,
+all consumers of `context.filesDir`, settings, backup, FTS, workspaces and
+in-flight tasks must receive an account-specific context/graph. The caller must
+only supply `user_id` returned from a verified server profile.
