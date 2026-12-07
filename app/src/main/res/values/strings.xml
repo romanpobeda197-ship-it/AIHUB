@@ -7,7 +7,7 @@
   <string name="about_page_version">Version</string>
   <string name="about_page_website">Website</string>
   <string name="add">Add</string>
-  <string name="app_name">RikkaHub</string>
+  <string name="app_name">KaitHUB</string>
   <string name="asr_button_content_description">Speech Recognition</string>
   <string name="asr_button_stop">Stop</string>
   <string name="assistant_detail_basic_desc">Configure name, avatar, model, and parameters</string>
@@ -875,7 +875,7 @@
   <string name="setting_page_search_title">Search Service</string>
   <string name="setting_page_share">Share</string>
   <string name="setting_page_share_desc">Share this app with friends</string>
-  <string name="setting_page_share_text">RikkaHub - Open Source Android AI Assistant\n\nWebsite: https://rikka-ai.com/</string>
+  <string name="setting_page_share_text">KaitHUB - Open Source Android AI Assistant\n\nWebsite: https://github.com/romanpobeda197-ship-it/AIHUB</string>
   <string name="setting_page_sponsor_alert_confirm">Donate</string>
   <string name="setting_page_sponsor_alert_desc">You have launched the app over 100 times! If you enjoy using it, please consider supporting the developer.</string>
   <string name="setting_page_sponsor_alert_dismiss">Not Now</string>
@@ -904,7 +904,7 @@
   <string name="setting_page_web_server">Web Server</string>
   <string name="setting_page_web_server_address_note">Address Notes</string>
   <string name="setting_page_web_server_address_note_desc">LAN Address: Uses device WiFi IP, accessible to other devices on the same network. Unavailable on mobile data.\nLocal Address: Uses localhost, accessible on this device only.\nmDNS Address: Uses .local hostname, accessible by name from other devices on the same network without knowing the IP.</string>
-  <string name="setting_page_web_server_desc">Allow you access RikkaHub via Web</string>
+  <string name="setting_page_web_server_desc">Allow you access KaitHUB via Web</string>
   <string name="setting_page_web_server_error">Error</string>
   <string name="setting_page_web_server_jwt_enable">Enable authentication</string>
   <string name="setting_page_web_server_jwt_enable_desc">Require password verification when accessing the web interface</string>
@@ -1828,9 +1828,9 @@
   <string name="assistant_page_local_tools_phone_use_title">Phone Use</string>
   <string name="assistant_page_local_tools_phone_use_desc">Let the AI read the screen and operate other apps on this phone</string>
   <string name="assistant_page_local_tools_phone_use_service_off">The accessibility service is off. Turn this switch off and on again to open the settings. If the system greys the option out, allow restricted settings for this app in App info first.</string>
-  <string name="assistant_page_local_tools_phone_use_enable_service">Turn on \"RikkaHub Phone Use\" in the accessibility settings</string>
-  <string name="assistant_page_local_tools_phone_use_service_stopped">The system has stopped the accessibility service, although the system settings still show it as on (some phones do this after the app is swiped away from recent apps). Turn this switch off and on again to open the settings, then turn \"RikkaHub Phone Use\" off and on there. Locking RikkaHub in recent apps and allowing auto-start keeps it from happening again.</string>
-  <string name="assistant_page_local_tools_phone_use_restart_service">Turn \"RikkaHub Phone Use\" off and on again in the accessibility settings</string>
+  <string name="assistant_page_local_tools_phone_use_enable_service">Turn on \"KaitHUB Phone Use\" in the accessibility settings</string>
+  <string name="assistant_page_local_tools_phone_use_service_stopped">The system has stopped the accessibility service, although the system settings still show it as on (some phones do this after the app is swiped away from recent apps). Turn this switch off and on again to open the settings, then turn \"KaitHUB Phone Use\" off and on there. Locking KaitHUB in recent apps and allowing auto-start keeps it from happening again.</string>
+  <string name="assistant_page_local_tools_phone_use_restart_service">Turn \"KaitHUB Phone Use\" off and on again in the accessibility settings</string>
   <string name="assistant_page_local_tools_phone_use_floating_window_required">Turn on the background floating window first</string>
   <string name="phone_use_accessibility_description">Lets the AI assistant read the screen and perform taps, swipes and text input for you when you enable the Phone Use tool. Nothing is done unless the assistant is running a task you asked for.</string>
   <string name="setting_display_page_auto_compress_title">Auto-compress Context</string>
@@ -1895,7 +1895,7 @@
   <string name="quick_start_page_ready_title">All set</string>
   <string name="quick_start_page_ready_desc">You can start chatting now. The optional features below can be set up any time.</string>
   <string name="quick_start_page_setup_title">Set up in a few minutes</string>
-  <string name="quick_start_page_setup_desc">RikkaHub doesn\'t provide models itself, so you need to connect a model provider. Finish the two required steps below to start chatting.</string>
+  <string name="quick_start_page_setup_desc">KaitHUB doesn\'t provide models itself, so you need to connect a model provider. Finish the two required steps below to start chatting.</string>
   <string name="quick_start_page_start_chat">Start chatting</string>
   <string name="quick_start_page_required_steps">Required steps</string>
   <string name="quick_start_page_provider_title">Set up a provider</string>
@@ -1917,12 +1917,12 @@
   <string name="quick_start_page_not_selected">Not selected</string>
   <string name="quick_start_page_unnamed">Unnamed</string>
   <string name="quick_start_page_deepseek_title">Move from DeepSeek</string>
-  <string name="quick_start_page_deepseek_desc">Import your chat history from the DeepSeek website or app into RikkaHub, then connect the DeepSeek API to keep chatting.</string>
+  <string name="quick_start_page_deepseek_desc">Import your chat history from the DeepSeek website or app into KaitHUB, then connect the DeepSeek API to keep chatting.</string>
   <string name="quick_start_page_deepseek_migrate_chats">Migrate chat history</string>
   <string name="quick_start_page_deepseek_export_title">Export data from DeepSeek</string>
   <string name="quick_start_page_deepseek_export_desc">Open the DeepSeek website in a browser and sign in, go to Settings → Data management, choose to export all chats, and save the downloaded ZIP file. No need to unzip it.</string>
   <string name="quick_start_page_deepseek_open_web">Open DeepSeek website</string>
-  <string name="quick_start_page_deepseek_import_title">Import into RikkaHub</string>
+  <string name="quick_start_page_deepseek_import_title">Import into KaitHUB</string>
   <string name="quick_start_page_deepseek_import_desc">Choose the ZIP from the previous step. For each chat, the currently shown branch is imported, including reasoning and attachments, into the current assistant \"%1$s\". Chats that were already imported are skipped, so importing again is safe.</string>
   <string name="quick_start_page_deepseek_importing">Importing…</string>
   <string name="quick_start_page_deepseek_import_another">Import another ZIP</string>
