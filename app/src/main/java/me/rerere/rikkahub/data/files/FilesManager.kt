@@ -211,10 +211,10 @@ class FilesManager(
         val relativePaths = mutableSetOf<String>()
         uris.filter { it.toString().startsWith("file:") }.forEach { uri ->
             val file = uri.toFile()
-            getRelativePathInFilesDir(file)?.let { relativePaths.add(it) }
-            if (file.exists()) {
-                file.delete()
-            }
+            // A draft or imported conversation can contain arbitrary file URLs.
+            val relativePath = getRelativePathInFilesDir(file) ?: return@forEach
+            relativePaths.add(relativePath)
+            if (file.exists()) file.delete()
         }
         if (relativePaths.isNotEmpty()) {
             appScope.launch(Dispatchers.IO) {

@@ -140,3 +140,10 @@ DAO with its file root and a dedicated coroutine scope. `shutdown()` cancels
 and joins account-owned file writes before closing Room; `close()` is the
 synchronous adapter. The live Koin graph still uses its guest singleton and
 must be replaced as a unit before account login can be enabled.
+
+`ChatDraftStore` now accepts the same account root, and `AccountLocalStore`
+constructs it with that account's `FilesManager`. Existing guest drafts remain
+in the original directory. Draft cleanup may delete only file URLs that
+resolve within the active file root; imported or stale URLs outside it are
+ignored. A future graph switch must stop active draft calls before closing
+the account store.
