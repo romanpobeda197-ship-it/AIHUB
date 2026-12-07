@@ -6,6 +6,7 @@ import java.security.MessageDigest
 internal class AccountStorageNamespace private constructor(private val digest: String?) {
     val databaseName: String get() = digest?.let { "kaithub_$it.db" } ?: "rikka_hub"
     val filesDirectoryName: String? get() = digest?.let { "kaithub/$it" }
+    val settingsStoreName: String get() = digest?.let { "kaithub_${it}_settings" } ?: "settings"
 
     companion object {
         fun guest(): AccountStorageNamespace = AccountStorageNamespace(null)

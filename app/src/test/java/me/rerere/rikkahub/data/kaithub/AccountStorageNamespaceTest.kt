@@ -12,6 +12,7 @@ class AccountStorageNamespaceTest {
         val guest = AccountStorageNamespace.guest()
         assertEquals("rikka_hub", guest.databaseName)
         assertNull(guest.filesDirectoryName)
+        assertEquals("settings", guest.settingsStoreName)
     }
 
     @Test
@@ -21,6 +22,9 @@ class AccountStorageNamespaceTest {
         assertEquals(a.databaseName, AccountStorageNamespace.account("user-A").databaseName)
         assertNotEquals(a.databaseName, b.databaseName)
         assertNotEquals(a.filesDirectoryName, b.filesDirectoryName)
+        assertNotEquals(a.settingsStoreName, b.settingsStoreName)
+        assertEquals(a.settingsStoreName, AccountStorageNamespace.account("user-A").settingsStoreName)
+        assertFalse(a.settingsStoreName.contains("user-A"))
         assertFalse(a.databaseName.contains("user-A"))
         assertFalse(a.filesDirectoryName!!.contains("user-A"))
         assertFalse(a.databaseName.contains('/'))

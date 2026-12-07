@@ -9,6 +9,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.createAccountSettingsStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.WorkspaceStorageFactory
@@ -22,6 +24,7 @@ internal class AccountLocalStore private constructor(
     private val context: Context,
     val userId: String,
     val database: AppDatabase,
+    val settingsStore: SettingsStore,
     val filesRoot: File,
     private val workScope: CoroutineScope,
 ) : Closeable {
@@ -48,12 +51,14 @@ internal class AccountLocalStore private constructor(
                 throw IllegalStateException("Cannot create account file root")
             }
             val database = AppDatabaseFactory.create(context, namespace.databaseName)
+            val workScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             return AccountLocalStore(
                 context = context.applicationContext,
                 userId = verifiedUserId,
                 database = database,
+                settingsStore = createAccountSettingsStore(context, namespace.settingsStoreName, workScope),
                 filesRoot = root,
-                workScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                workScope = workScope,
             )
         }
     }
