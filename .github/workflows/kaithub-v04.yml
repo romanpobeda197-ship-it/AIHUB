@@ -95,9 +95,9 @@ jobs:
           set -euo pipefail
           apk=$(find release-apk -name '*universal*.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" release-apk/KaitHUB-0.4.0-preview.1-universal.apk
-          gh release create v0.4.0-preview.1 release-apk/KaitHUB-0.4.0-preview.1-universal.apk \
+          cp "$apk" release-apk/KaitHUB-0.4.0-preview.2-universal.apk
+          gh release create v0.4.0-preview.2 release-apk/KaitHUB-0.4.0-preview.2-universal.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title 'KaitHUB 0.4.0 Preview 1' \
+            --title 'KaitHUB 0.4.0 Preview 2' \
             --notes-file docs/KAITHUB_PREVIEW.md
 
