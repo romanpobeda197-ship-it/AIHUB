@@ -124,6 +124,19 @@ class KaitHubSessionTest {
     }
 
     @Test
+    fun `stored account is blocked before profile request without local data boundary`() = runTest {
+        val store = Store(session)
+        val repo = KaitHubSessionRepository({ error("Must not request profile") }, store, { 100 })
+        try {
+            repo.restore()
+            fail("Expected account switch guard")
+        } catch (_: IllegalStateException) {
+            assertSame(session, store.value)
+            assertNull(repo.profile.value)
+        }
+    }
+
+    @Test
     fun `unsafe server origins are rejected`() {
         for (url in listOf("http://core.example.com", "https://user:pass@core.example.com", "https://core.example.com/mcp", "https://core.example.com?key=x", "https://core.example.com/#x")) {
             try {

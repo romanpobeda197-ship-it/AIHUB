@@ -161,3 +161,7 @@ staging a legacy archive, so a future DI change cannot silently combine an
 account database with guest settings and attachments. Account backup and
 restore need their own archive format and startup transaction before the
 account graph is made active.
+Session restore now passes the same fail-closed account switch check as a new
+verified login before requesting a profile or publishing it. Until an isolated
+graph owns chat, settings, tools and in-flight work, production restore cannot
+activate a previously stored account over guest data.

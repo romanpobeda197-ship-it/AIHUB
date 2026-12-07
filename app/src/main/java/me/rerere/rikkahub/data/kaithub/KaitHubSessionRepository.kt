@@ -33,6 +33,7 @@ class KaitHubSessionRepository(
             store.clear()
             return@withLock null
         }
+        requireSafeAccountSwitch()
         loadProfile(session)
     }
 
