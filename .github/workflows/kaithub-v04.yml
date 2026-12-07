@@ -60,7 +60,7 @@ jobs:
           mkdir -p build-evidence
           git rev-parse HEAD > build-evidence/fork-commit.txt
           java -version 2> build-evidence/java-version.txt
-          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' :app:assembleGithubDebug --no-daemon --console=plain -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' :app:assembleGithubDebug --no-daemon --console=plain -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
           test -s build-evidence/apk-sha256.txt
       - name: Upload debug APK

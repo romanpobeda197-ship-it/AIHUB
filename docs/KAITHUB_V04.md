@@ -156,3 +156,8 @@ sessions, workspace repositories and tools must stop before disposing the old
 graph. The existing backup/export and startup restore remain guest-only and
 must not be attached to an account graph until their database, settings and
 file scope are changed together.
+`BackupManager` now refuses a non-guest Room database before writing or
+staging a legacy archive, so a future DI change cannot silently combine an
+account database with guest settings and attachments. Account backup and
+restore need their own archive format and startup transaction before the
+account graph is made active.
