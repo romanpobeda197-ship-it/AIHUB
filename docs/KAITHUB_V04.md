@@ -134,3 +134,9 @@ can pass `AccountLocalStore.filesRoot` together with a repository built from
 that account's database. This parameter is not wired into the live app yet.
 Managed file paths are resolved canonically inside that root; traversal,
 absolute paths and symlinks escaping it are rejected before file access.
+
+`AccountLocalStore.filesManager` now pairs the account database's managed-file
+DAO with its file root and a dedicated coroutine scope. `shutdown()` cancels
+and joins account-owned file writes before closing Room; `close()` is the
+synchronous adapter. The live Koin graph still uses its guest singleton and
+must be replaced as a unit before account login can be enabled.

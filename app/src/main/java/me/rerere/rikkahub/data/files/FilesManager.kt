@@ -10,6 +10,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -17,7 +18,6 @@ import kotlinx.coroutines.withContext
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.android.Logging
-import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.repository.FilesRepository
 import me.rerere.rikkahub.utils.exportImage
@@ -29,7 +29,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class FilesManager(
     private val context: Context,
     private val repository: FilesRepository,
-    private val appScope: AppScope,
+    private val appScope: CoroutineScope,
     private val filesRoot: File = context.filesDir,
 ) {
     private val managedRoot = ManagedFileRoot(filesRoot)

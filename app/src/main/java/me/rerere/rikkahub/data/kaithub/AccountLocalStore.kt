@@ -1,18 +1,38 @@
 package me.rerere.rikkahub.data.kaithub
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.repository.FilesRepository
 import java.io.Closeable
 import java.io.File
 
 /** Owns one account's Room connection and private file root for a future scoped graph. */
 internal class AccountLocalStore private constructor(
+    private val context: Context,
     val userId: String,
     val database: AppDatabase,
     val filesRoot: File,
+    private val workScope: CoroutineScope,
 ) : Closeable {
-    override fun close() = database.close()
+    val filesManager: FilesManager by lazy {
+        FilesManager(context, FilesRepository(database.managedFileDao()), workScope, filesRoot)
+    }
+
+    /** Finish account-owned writes before closing their Room connection. */
+    suspend fun shutdown() {
+        workScope.coroutineContext[Job]?.cancelAndJoin()
+        database.close()
+    }
+
+    override fun close() = runBlocking(Dispatchers.IO) { shutdown() }
 
     companion object {
         fun open(context: Context, verifiedUserId: String): AccountLocalStore {
@@ -23,7 +43,13 @@ internal class AccountLocalStore private constructor(
                 throw IllegalStateException("Cannot create account file root")
             }
             val database = AppDatabaseFactory.create(context, namespace.databaseName)
-            return AccountLocalStore(verifiedUserId, database, root)
+            return AccountLocalStore(
+                context = context.applicationContext,
+                userId = verifiedUserId,
+                database = database,
+                filesRoot = root,
+                workScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            )
         }
     }
 }
