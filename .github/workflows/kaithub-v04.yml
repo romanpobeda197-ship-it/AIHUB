@@ -76,9 +76,34 @@ jobs:
           name: kaithub-v04-build-evidence
           path: build-evidence/
           if-no-files-found: ignore
+  startup:
+    needs: baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kaithub-v04-debug
+          path: release-apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-35;google_apis;x86_64'
+      - name: Launch chat and exercise background and resume
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd --name kait-smoke --package 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd kait-smoke -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 360 bash -c 'adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          bash .github/scripts/kaithub-check-chat.sh release-apk/*universal*.apk
   preview:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[preview]')
-    needs: baseline
+    needs: startup
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -95,9 +120,9 @@ jobs:
           set -euo pipefail
           apk=$(find release-apk -name '*universal*.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" release-apk/KaitHUB-0.4.0-preview.2-universal.apk
-          gh release create v0.4.0-preview.2 release-apk/KaitHUB-0.4.0-preview.2-universal.apk \
+          cp "$apk" release-apk/KaitHUB-0.4.0-preview.3-universal.apk
+          gh release create v0.4.0-preview.3 release-apk/KaitHUB-0.4.0-preview.3-universal.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title 'KaitHUB 0.4.0 Preview 2' \
+            --title 'KaitHUB 0.4.0 Preview 3' \
             --notes-file docs/KAITHUB_PREVIEW.md
 
