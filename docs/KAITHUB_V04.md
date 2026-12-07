@@ -147,3 +147,12 @@ in the original directory. Draft cleanup may delete only file URLs that
 resolve within the active file root; imported or stale URLs outside it are
 ignored. A future graph switch must stop active draft calls before closing
 the account store.
+
+`WorkspaceStorageFactory` now builds the workspace directory and every PRoot
+mount from one file root. The guest Koin binding still passes the original
+application directory; `AccountLocalStore.workspaceManager` passes its private
+account directory. Before enabling account switching, active shells, terminal
+sessions, workspace repositories and tools must stop before disposing the old
+graph. The existing backup/export and startup restore remain guest-only and
+must not be attached to an account graph until their database, settings and
+file scope are changed together.

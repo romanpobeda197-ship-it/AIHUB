@@ -11,7 +11,9 @@ import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.files.ChatDraftStore
+import me.rerere.rikkahub.data.files.WorkspaceStorageFactory
 import me.rerere.rikkahub.data.repository.FilesRepository
+import me.rerere.workspace.WorkspaceManager
 import java.io.Closeable
 import java.io.File
 
@@ -27,6 +29,7 @@ internal class AccountLocalStore private constructor(
         FilesManager(context, FilesRepository(database.managedFileDao()), workScope, filesRoot)
     }
     val chatDraftStore: ChatDraftStore by lazy { ChatDraftStore(context, filesManager, filesRoot) }
+    val workspaceManager: WorkspaceManager by lazy { WorkspaceStorageFactory.create(context, filesRoot) }
 
     /** Finish account-owned writes before closing their Room connection. */
     suspend fun shutdown() {
