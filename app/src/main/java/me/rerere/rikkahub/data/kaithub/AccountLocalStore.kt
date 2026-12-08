@@ -1,11 +1,7 @@
 package me.rerere.rikkahub.data.kaithub
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
@@ -26,18 +22,17 @@ internal class AccountLocalStore private constructor(
     val database: AppDatabase,
     val settingsStore: SettingsStore,
     val filesRoot: File,
-    private val workScope: CoroutineScope,
+    private val lifetime: AccountLifetime,
 ) : Closeable {
     val filesManager: FilesManager by lazy {
-        FilesManager(context, FilesRepository(database.managedFileDao()), workScope, filesRoot)
+        FilesManager(context, FilesRepository(database.managedFileDao()), lifetime.workScope, filesRoot)
     }
     val chatDraftStore: ChatDraftStore by lazy { ChatDraftStore(context, filesManager, filesRoot) }
     val workspaceManager: WorkspaceManager by lazy { WorkspaceStorageFactory.create(context, filesRoot) }
 
     /** Finish account-owned writes before closing their Room connection. */
     suspend fun shutdown() {
-        workScope.coroutineContext[Job]?.cancelAndJoin()
-        database.close()
+        lifetime.shutdown { database.close() }
     }
 
     override fun close() = runBlocking(Dispatchers.IO) { shutdown() }
@@ -51,14 +46,14 @@ internal class AccountLocalStore private constructor(
                 throw IllegalStateException("Cannot create account file root")
             }
             val database = AppDatabaseFactory.create(context, namespace.databaseName)
-            val workScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val lifetime = AccountLifetime()
             return AccountLocalStore(
                 context = context.applicationContext,
                 userId = verifiedUserId,
                 database = database,
-                settingsStore = createAccountSettingsStore(context, namespace.settingsStoreName, workScope),
+                settingsStore = createAccountSettingsStore(context, namespace.settingsStoreName, lifetime.storageScope),
                 filesRoot = root,
-                workScope = workScope,
+                lifetime = lifetime,
             )
         }
     }
