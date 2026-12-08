@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,6 +21,16 @@ internal class AccountLifetime(
     val storageScope = CoroutineScope(storageJob + dispatcher)
     private val shutdownMutex = Mutex()
     private var closed = false
+
+    /** Operations belong to the account, while caller cancellation still cancels its operation. */
+    suspend fun <T> run(block: suspend () -> T): T {
+        val operation = workScope.async { block() }
+        return try {
+            operation.await()
+        } finally {
+            operation.cancel()
+        }
+    }
 
     /** Must be called by the graph owner, outside this account's scopes. */
     suspend fun shutdown(closeDatabase: () -> Unit) = withContext(NonCancellable + dispatcher) {
