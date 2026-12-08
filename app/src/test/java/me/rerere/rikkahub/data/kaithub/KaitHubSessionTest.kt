@@ -111,6 +111,47 @@ class KaitHubSessionTest {
     }
 
     @Test
+    fun `replacement stays hidden until its token is saved`() = runTest {
+        val writing = CompletableDeferred<Unit>()
+        val finishWrite = CompletableDeferred<Unit>()
+        val store = object : KaitHubSessionStore {
+            var value: KaitHubSession? = null
+            override suspend fun read() = value
+            override suspend fun clear() { value = null }
+            override suspend fun write(session: KaitHubSession) {
+                writing.complete(Unit)
+                finishWrite.await()
+                value = session
+            }
+        }
+        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val login = launch { repo.acceptVerifiedSession(session) }
+        writing.await()
+        assertNull(repo.profile.value)
+        assertNull(store.value)
+        finishWrite.complete(Unit)
+        login.join()
+        assertSame(session, store.value)
+        assertEquals(profile, repo.profile.value)
+    }
+
+    @Test
+    fun `failed token persistence never publishes a profile`() = runTest {
+        val store = object : KaitHubSessionStore {
+            override suspend fun read(): KaitHubSession? = null
+            override suspend fun clear() {}
+            override suspend fun write(session: KaitHubSession) { throw IOException("disk full") }
+        }
+        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        try {
+            repo.acceptVerifiedSession(session)
+            fail("Expected IOException")
+        } catch (_: IOException) {
+            assertNull(repo.profile.value)
+        }
+    }
+
+    @Test
     fun `new account is blocked by default before old token is cleared`() = runTest {
         val store = Store(session)
         val repo = KaitHubSessionRepository({ profile }, store, epochSeconds = { 100 })
