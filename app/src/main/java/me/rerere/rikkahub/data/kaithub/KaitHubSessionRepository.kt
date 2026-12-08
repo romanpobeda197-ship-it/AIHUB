@@ -43,13 +43,14 @@ class KaitHubSessionRepository(
         mutableProfile.value = null
         store.clear()
         if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")
-        val result = loadProfile(session) ?: throw IOException("KaitHUB session rejected")
+        val result = loadProfile(session, publish = false) ?: throw IOException("KaitHUB session rejected")
         try {
             store.write(session)
         } catch (error: Exception) {
             mutableProfile.value = null
             throw error
         }
+        mutableProfile.value = result
         result
     }
 
@@ -59,7 +60,7 @@ class KaitHubSessionRepository(
         store.clear()
     }
 
-    private suspend fun loadProfile(session: KaitHubSession): KaitHubProfile? {
+    private suspend fun loadProfile(session: KaitHubSession, publish: Boolean = true): KaitHubProfile? {
         val result = try {
             api.profile(session)
         } catch (error: KaitHubHttpException) {
@@ -73,7 +74,7 @@ class KaitHubSessionRepository(
             store.clear()
             return null
         }
-        mutableProfile.value = result
+        if (publish) mutableProfile.value = result
         return result
     }
 }
