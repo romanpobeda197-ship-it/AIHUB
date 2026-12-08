@@ -60,7 +60,14 @@ jobs:
           mkdir -p build-evidence
           git rev-parse HEAD > build-evidence/fork-commit.txt
           java -version 2> build-evidence/java-version.txt
-          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' :app:assembleGithubDebug --no-daemon --console=plain -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          # Probe the exact public plugin marker once; preserve HTTP evidence without retries.
+          curl --location --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output build-evidence/kotlin-dsl-marker.pom \
+            --write-out 'http_status=%{http_code}\nremote_ip=%{remote_ip}\n' \
+            'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
+            > build-evidence/plugin-download.txt 2>&1 || true
+          cat build-evidence/plugin-download.txt
+          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
           test -s build-evidence/apk-sha256.txt
       - name: Upload debug APK
