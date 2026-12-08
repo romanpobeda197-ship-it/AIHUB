@@ -1,8 +1,6 @@
 package me.rerere.rikkahub.data.kaithub
 
 import android.content.Context
-import me.rerere.rikkahub.data.repository.ConversationRepository
-import me.rerere.rikkahub.data.repository.MemoryRepository
 
 /** Future application binding; not enabled until all guest services can be retired together. */
 internal class AccountLocalStores(context: Context) {
@@ -18,6 +16,6 @@ internal class AccountLocalStores(context: Context) {
 
     suspend fun <T> withChatData(
         expectedUserId: String,
-        block: suspend (ConversationRepository, MemoryRepository) -> T,
+        block: suspend (AccountLocalStore.ChatData) -> T,
     ): T = owner.withStore(expectedUserId) { it.withChatData(block) }
 }

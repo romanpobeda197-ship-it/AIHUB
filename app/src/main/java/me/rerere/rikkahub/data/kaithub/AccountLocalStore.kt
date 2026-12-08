@@ -14,6 +14,10 @@ import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.FilesRepository
+import me.rerere.rikkahub.data.repository.FavoriteRepository
+import me.rerere.rikkahub.data.repository.FolderRepository
+import me.rerere.rikkahub.data.repository.GenMediaRepository
+import me.rerere.rikkahub.data.repository.TranslationHistoryRepository
 import me.rerere.workspace.WorkspaceManager
 import java.io.Closeable
 import java.io.File
@@ -44,11 +48,41 @@ internal class AccountLocalStore private constructor(
         )
     }
     private val memoryRepository by lazy { MemoryRepository(database.memoryDao()) }
+    private val favoriteRepository by lazy { FavoriteRepository(database.favoriteDao()) }
+    private val folderRepository by lazy {
+        FolderRepository(database.folderDao(), database.conversationDao())
+    }
+    private val translationHistoryRepository by lazy {
+        TranslationHistoryRepository(database.translationHistoryDao())
+    }
+    private val genMediaRepository by lazy { GenMediaRepository(database.genMediaDao()) }
+
+    internal class ChatData(
+        val conversations: ConversationRepository,
+        val memory: MemoryRepository,
+        val favorites: FavoriteRepository,
+        val folders: FolderRepository,
+        val translations: TranslationHistoryRepository,
+        val generatedMedia: GenMediaRepository,
+        val drafts: ChatDraftStore,
+    )
 
     /** Do not retain repositories or return cold flows; collect them inside this block. */
     suspend fun <T> withChatData(
-        block: suspend (ConversationRepository, MemoryRepository) -> T,
-    ): T = lifetime.run { block(conversationRepository, memoryRepository) }
+        block: suspend (ChatData) -> T,
+    ): T = lifetime.run {
+        block(
+            ChatData(
+                conversationRepository,
+                memoryRepository,
+                favoriteRepository,
+                folderRepository,
+                translationHistoryRepository,
+                genMediaRepository,
+                chatDraftStore,
+            )
+        )
+    }
 
     /** Finish account-owned writes before closing their Room connection. */
     suspend fun shutdown() {
