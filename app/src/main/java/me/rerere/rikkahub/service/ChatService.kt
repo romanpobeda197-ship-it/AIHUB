@@ -6,6 +6,9 @@ import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -129,6 +132,10 @@ class ChatService(
     private val backgroundShellManager: BackgroundShellManager,
     private val draftStore: ChatDraftStore,
 ) {
+    // Child of the application scope, independently stoppable before account storage closes.
+    private val serviceJob = SupervisorJob(appScope.coroutineContext[Job])
+    private val serviceScope = CoroutineScope(appScope.coroutineContext + serviceJob)
+
     /** 一次 agent 运行发给模型的消息，和回复要写进的节点 */
     private class ReplyTarget(val history: List<UIMessage>, val nodeId: Uuid) {
         /** 接着已有的助手消息写时是它的 id，新开回复时为空 */
@@ -183,7 +190,7 @@ class ChatService(
     }
 
     private val sessionManager = ConversationSessionManager(
-        scope = appScope,
+        scope = serviceScope,
         store = conversationStore,
         createInitialConversation = { id ->
             Conversation.ofId(id, assistantId = settingsStore.settingsFlow.value.getCurrentAssistant().id)
@@ -224,8 +231,19 @@ class ChatService(
 
     fun cleanup() = runCatching { sessionManager.cleanup() }
 
+    /**
+     * Called by the graph owner, outside serviceScope, after UI/Web entry points are detached.
+     * Storage must remain open until this returns. Shell/MCP and memory scheduler owners
+     * must be stopped separately before replacing the account graph.
+     */
+    suspend fun shutdown() = withContext(NonCancellable) {
+        serviceJob.cancelAndJoin()
+        sessionManager.cleanup()
+        clearAllErrors()
+    }
+
     init {
-        appScope.launch {
+        serviceScope.launch {
             backgroundShellManager.noticeEvents.collect { event ->
                 when (event) {
                     is BackgroundShellNoticeEvent.Posted -> postNotice(event.conversationId, event.key, event.notice)
@@ -242,7 +260,7 @@ class ChatService(
         if (session.state.value.isAwaitingToolApproval) {
             session.inbox.failReplyWaiters(context.getString(R.string.chat_page_voice_tool_approval))
         }
-        appScope.launch {
+        serviceScope.launch {
             // 先压缩再处理收件箱：压缩任务结束时会再回到这里
             if (cause == null && launchAutoCompressIfNeeded(session) != null) return@launch
             dispatchInbox(session.id)
@@ -290,9 +308,9 @@ class ChatService(
         activity: SessionActivity = SessionActivity.Generating,
         block: suspend () -> Unit,
     ): Job {
-        if (!keepAliveInBackground) return appScope.launch(start = CoroutineStart.LAZY) { block() }
+        if (!keepAliveInBackground) return serviceScope.launch(start = CoroutineStart.LAZY) { block() }
 
-        return appScope.launch(start = CoroutineStart.LAZY) {
+        return serviceScope.launch(start = CoroutineStart.LAZY) {
             val generationId = Uuid.random()
             val foregroundStarted = ChatGenerationForegroundService.acquire(
                 context = context,
@@ -416,7 +434,7 @@ class ChatService(
     private fun cleanupQueuedAttachments(previous: QueuedMessage) {
         val candidates = previous.parts.localFileUrls()
         if (candidates.isEmpty()) return
-        appScope.launch {
+        serviceScope.launch {
             try {
                 // 未打开的会话及未选中的分支也可能引用同一附件。
                 val persistedReferences =
@@ -1416,7 +1434,7 @@ class ChatService(
         draftStore.discard(conversationId)
         _conversationDeletedFlow.emit(conversationId)
         // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除
-        appScope.launch { backgroundShellManager.killConversation(conversationId) }
+        serviceScope.launch { backgroundShellManager.killConversation(conversationId) }
     }
 
     suspend fun deleteConversationsOfAssistant(assistantId: Uuid) {
@@ -1442,7 +1460,7 @@ class ChatService(
         message: UIMessage,
         targetLanguage: Locale
     ) {
-        appScope.launch(Dispatchers.IO) {
+        serviceScope.launch(Dispatchers.IO) {
             sessionManager.withSession<Unit>(conversationId) { session ->
                 try {
                     ensureInitialized(session)
