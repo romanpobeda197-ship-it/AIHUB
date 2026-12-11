@@ -67,7 +67,7 @@ jobs:
             'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
             > build-evidence/plugin-download.txt 2>&1 || true
           cat build-evidence/plugin-download.txt
-          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
           test -s build-evidence/apk-sha256.txt
       - name: Upload debug APK
