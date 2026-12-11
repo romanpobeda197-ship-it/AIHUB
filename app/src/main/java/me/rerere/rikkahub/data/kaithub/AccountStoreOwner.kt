@@ -24,7 +24,7 @@ internal class AccountStoreOwner<S>(
     val activeUserId = user.asStateFlow()
 
     suspend fun activate(verifiedUserId: String) {
-        AccountStorageNamespace.account(verifiedUserId) // Validate before disturbing the active account.
+        require(verifiedUserId.isNotBlank() && verifiedUserId.length <= 256) { "Invalid account ID" }
         val caller = currentCoroutineContext()
         mutex.withLock {
             caller.ensureActive()

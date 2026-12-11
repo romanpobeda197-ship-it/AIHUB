@@ -92,8 +92,8 @@ internal class AccountLocalStore private constructor(
     override fun close() = runBlocking(Dispatchers.IO) { shutdown() }
 
     companion object {
-        fun open(context: Context, verifiedUserId: String): AccountLocalStore {
-            val namespace = AccountStorageNamespace.account(verifiedUserId)
+        fun open(context: Context, serverOrigin: String, verifiedUserId: String): AccountLocalStore {
+            val namespace = AccountStorageNamespace.account(serverOrigin, verifiedUserId)
             val root = File(context.filesDir, checkNotNull(namespace.filesDirectoryName))
             // File paths and Room connections must only be handed to an account-scoped graph.
             if (!root.isDirectory && !root.mkdirs()) {

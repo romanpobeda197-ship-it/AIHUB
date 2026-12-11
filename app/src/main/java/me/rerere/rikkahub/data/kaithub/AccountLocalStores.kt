@@ -3,10 +3,10 @@ package me.rerere.rikkahub.data.kaithub
 import android.content.Context
 
 /** Future application binding; not enabled until all guest services can be retired together. */
-internal class AccountLocalStores(context: Context) {
+internal class AccountLocalStores(context: Context, serverOrigin: String) {
     private val appContext = context.applicationContext
     private val owner = AccountStoreOwner(
-        open = { userId -> AccountLocalStore.open(appContext, userId) },
+        open = { userId -> AccountLocalStore.open(appContext, serverOrigin, userId) },
         close = { store: AccountLocalStore -> store.shutdown() },
     )
     val activeUserId = owner.activeUserId
