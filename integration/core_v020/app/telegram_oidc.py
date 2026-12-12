@@ -19,7 +19,7 @@ class InvalidTelegramIdentity(ValueError):
 
 
 def verify_telegram_id_token(id_token, *, client_id, expected_nonce, jwks_client):
-    """Return verified Telegram user ID, or raise InvalidTelegramIdentity.
+    """Return verified Telegram OIDC subject, or raise InvalidTelegramIdentity.
 
     jwks_client is a jwt.PyJWKClient bound to TELEGRAM_JWKS and cached for the
     process lifetime. Only the BotFather client ID belongs in the audience.
