@@ -1,18 +1,129 @@
 name: KaitHUB v0.4 session checks
-
-# GitHub shows Run workflow only when this file exists on the default branch.
-# Select codex/kaithub-v04-session in the branch dropdown to run the full workflow there.
 on:
   workflow_dispatch:
-
+  push:
+    branches: ['codex/kaithub-v04-session']
 permissions:
   contents: read
-
 jobs:
-  select-working-branch:
-    runs-on: ubuntu-latest
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
-      - name: Choose the KaitHUB working branch
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare own Firebase debug configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: python
         run: |
-          echo 'Choose codex/kaithub-v04-session from Run workflow branch dropdown.'
-          exit 1
+          import json, os
+          from pathlib import Path
+          raw = os.environ.get('GOOGLE_SERVICES_JSON', '')
+          if not raw:
+              raise SystemExit('Set GOOGLE_SERVICES_JSON for your own Firebase debug app before building.')
+          try:
+              data = json.loads(raw)
+              packages = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in data.get('client', [])]
+          except (ValueError, AttributeError, TypeError):
+              raise SystemExit('Invalid GOOGLE_SERVICES_JSON; content omitted.')
+          if 'me.rerere.rikkahub.debug' not in packages:
+              raise SystemExit('Firebase configuration must include me.rerere.rikkahub.debug.')
+          Path('app/google-services.json').write_text(raw)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: jetbrains
+          java-version: '21'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web-ui/pnpm-lock.yaml
+      - name: Install web dependencies
+        working-directory: web-ui
+        run: pnpm install --frozen-lockfile
+      - name: Test session foundation and build fork
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          mkdir -p build-evidence
+          git rev-parse HEAD > build-evidence/fork-commit.txt
+          java -version 2> build-evidence/java-version.txt
+          # Probe the exact public plugin marker once; preserve HTTP evidence without retries.
+          curl --location --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output build-evidence/kotlin-dsl-marker.pom \
+            --write-out 'http_status=%{http_code}\nremote_ip=%{remote_ip}\n' \
+            'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
+            > build-evidence/plugin-download.txt 2>&1 || true
+          cat build-evidence/plugin-download.txt
+          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
+          test -s build-evidence/apk-sha256.txt
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaithub-v04-debug
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaithub-v04-build-evidence
+          path: build-evidence/
+          if-no-files-found: ignore
+  startup:
+    if: github.event_name == 'workflow_dispatch'
+    needs: baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kaithub-v04-debug
+          path: release-apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
+          disable-animations: true
+          script: bash .github/scripts/kaithub-check-chat.sh release-apk/*universal*.apk
+  preview:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[preview]')
+    needs: baseline
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kaithub-v04-debug
+          path: release-apk
+      - name: Publish preview APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=$(find release-apk -name '*universal*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" release-apk/KaitHUB-0.4.0-preview.3-universal.apk
+          gh release create v0.4.0-preview.3 release-apk/KaitHUB-0.4.0-preview.3-universal.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title 'KaitHUB 0.4.0 Preview 3' \
+            --notes-file docs/KAITHUB_PREVIEW.md
+
