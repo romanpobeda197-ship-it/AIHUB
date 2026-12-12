@@ -10,6 +10,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -17,7 +18,6 @@ import kotlinx.coroutines.withContext
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.android.Logging
-import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.repository.FilesRepository
 import me.rerere.rikkahub.utils.exportImage
@@ -29,8 +29,10 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class FilesManager(
     private val context: Context,
     private val repository: FilesRepository,
-    private val appScope: AppScope,
+    private val appScope: CoroutineScope,
+    private val filesRoot: File = context.filesDir,
 ) {
+    private val managedRoot = ManagedFileRoot(filesRoot)
     companion object {
         private const val TAG = "FilesManager"
     }
@@ -100,11 +102,11 @@ class FilesManager(
     suspend fun getByRelativePath(relativePath: String): ManagedFileEntity? = repository.getByPath(relativePath)
 
     fun getFile(entity: ManagedFileEntity): File =
-        File(context.filesDir, entity.relativePath)
+        managedRoot.relative(entity.relativePath)
 
     fun createChatFilesByContents(uris: List<Uri>): List<Uri> {
         val newUris = mutableListOf<Uri>()
-        val dir = context.filesDir.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -150,7 +152,7 @@ class FilesManager(
         mimeType: String = "image/png",
     ): List<Uri> {
         val newUris = mutableListOf<Uri>()
-        val dir = context.filesDir.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -209,10 +211,10 @@ class FilesManager(
         val relativePaths = mutableSetOf<String>()
         uris.filter { it.toString().startsWith("file:") }.forEach { uri ->
             val file = uri.toFile()
-            getRelativePathInFilesDir(file)?.let { relativePaths.add(it) }
-            if (file.exists()) {
-                file.delete()
-            }
+            // A draft or imported conversation can contain arbitrary file URLs.
+            val relativePath = getRelativePathInFilesDir(file) ?: return@forEach
+            relativePaths.add(relativePath)
+            if (file.exists()) file.delete()
         }
         if (relativePaths.isNotEmpty()) {
             appScope.launch(Dispatchers.IO) {
@@ -224,7 +226,7 @@ class FilesManager(
     }
 
     suspend fun countChatFiles(): Pair<Int, Long> = withContext(Dispatchers.IO) {
-        val dir = context.filesDir.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             return@withContext Pair(0, 0)
         }
@@ -235,7 +237,7 @@ class FilesManager(
     }
 
     fun createChatTextFile(text: String): UIMessagePart.Document {
-        val dir = context.filesDir.resolve(FileFolders.UPLOAD)
+        val dir = managedRoot.folder(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -256,7 +258,7 @@ class FilesManager(
     }
 
     fun getImagesDir(): File {
-        val dir = context.filesDir.resolve("images")
+        val dir = managedRoot.folder("images")
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -328,7 +330,7 @@ class FilesManager(
     }
 
     suspend fun syncFolder(folder: String = FileFolders.UPLOAD): SyncResult = withContext(Dispatchers.IO) {
-        val dir = File(context.filesDir, folder)
+        val dir = managedRoot.folder(folder)
         val diskFiles = if (dir.exists()) {
             dir.listFiles()?.filter { it.isFile }
                 ?: return@withContext SyncResult(inserted = 0, removed = 0)
@@ -382,7 +384,7 @@ class FilesManager(
     }
 
     suspend fun deleteAll(folder: String = FileFolders.UPLOAD): Boolean = withContext(Dispatchers.IO) {
-        val dir = File(context.filesDir, folder)
+        val dir = managedRoot.folder(folder)
         val entries = dir.listFiles()
         if (dir.exists() && entries == null) {
             return@withContext false
@@ -433,7 +435,7 @@ class FilesManager(
     }
 
     private fun createTargetFile(folder: String, displayName: String, mimeType: String?): File {
-        val dir = File(context.filesDir, folder)
+        val dir = managedRoot.folder(folder)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -497,7 +499,7 @@ class FilesManager(
         FileUtils.buildRelativePath(folder, file)
 
     private fun getRelativePathInFilesDir(file: File): String? =
-        FileUtils.getRelativePathInFilesDir(context.filesDir, file)
+        FileUtils.getRelativePathInFilesDir(filesRoot, file)
 
     fun getFileNameFromUri(uri: Uri): String? =
         FileUtils.getFileNameFromUri(context, uri)
