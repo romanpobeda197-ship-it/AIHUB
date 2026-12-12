@@ -1,0 +1,18 @@
+name: KaitHUB v0.4 session checks
+
+# GitHub shows Run workflow only when this file exists on the default branch.
+# Select codex/kaithub-v04-session in the branch dropdown to run the full workflow there.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  select-working-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Choose the KaitHUB working branch
+        run: |
+          echo 'Choose codex/kaithub-v04-session from Run workflow branch dropdown.'
+          exit 1
