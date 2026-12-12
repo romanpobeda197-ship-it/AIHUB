@@ -52,8 +52,10 @@ def verify_telegram_id_token(id_token, *, client_id, expected_nonce, jwks_client
     if not isinstance(nonce, str) or not hmac.compare_digest(nonce, expected_nonce):
         raise InvalidTelegramIdentity("Invalid Telegram login state")
     sub = claims.get("sub")
-    if not isinstance(sub, str) or not re.fullmatch(r"[1-9][0-9]{0,15}", sub):
+    # OIDC subject is an opaque identifier. Telegram's documented example has
+    # a 19-digit sub and a separate, different numeric profile id.
+    if not isinstance(sub, str) or not re.fullmatch(r"[1-9][0-9]{0,63}", sub):
         raise InvalidTelegramIdentity("Invalid Telegram identity")
-    if "id" in claims and (type(claims["id"]) is not int or str(claims["id"]) != sub):
+    if "id" in claims and (type(claims["id"]) is not int or claims["id"] <= 0):
         raise InvalidTelegramIdentity("Invalid Telegram identity")
     return sub

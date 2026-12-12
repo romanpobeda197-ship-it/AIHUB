@@ -42,6 +42,7 @@ class TelegramOidcTest(unittest.TestCase):
 
     def test_valid_telegram_identity(self):
         self.assertEqual("987654321", self.verify(self.token()))
+        self.assertEqual("1234123412341234123", self.verify(self.token(sub="1234123412341234123")))
 
     def test_bad_signature_wrong_audience_expiry_and_nonce_are_rejected(self):
         for token in (
@@ -51,7 +52,8 @@ class TelegramOidcTest(unittest.TestCase):
             self.token(exp=int(time.time()) - 120),
             self.token(iat=int(time.time()) + 120),
             self.token(nonce="x" * 32),
-            self.token(sub="222"),
+            self.token(sub="invalid"),
+            self.token(id=-1),
         ):
             with self.subTest(token=token[:12]):
                 with self.assertRaises(InvalidTelegramIdentity):
