@@ -67,8 +67,21 @@ def _exchange_code(code, verifier, client_id, client_secret, redirect_uri):
         body = response.read(32769)
     if len(body) > 32768:
         raise ValueError("Invalid token response")
-    token = json.loads(body).get("id_token")
+    payload = json.loads(body)
+    if not isinstance(payload, dict):
+        print("TELEGRAM_TOKEN_RESPONSE format=not_object", flush=True)
+        raise ValueError("Invalid token response")
+    token = payload.get("id_token")
     if not isinstance(token, str):
+        # Only fixed labels and booleans; never log response values or tokens.
+        error = payload.get("error")
+        known = ("invalid_request", "invalid_client", "invalid_grant",
+                 "unauthorized_client", "unsupported_grant_type", "invalid_scope",
+                 "server_error", "temporarily_unavailable")
+        error = error if isinstance(error, str) and error in known else "unclassified"
+        nested = payload.get("result")
+        nested_id_token = isinstance(nested, dict) and isinstance(nested.get("id_token"), str)
+        print(f"TELEGRAM_TOKEN_RESPONSE error={error} access_token={'access_token' in payload} nested_id_token={nested_id_token} id_token_null={token is None}", flush=True)
         raise ValueError("Invalid token response")
     return token
 
