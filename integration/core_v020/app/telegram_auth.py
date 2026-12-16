@@ -145,15 +145,23 @@ def install_routes(mcp, connect):
                 return _json({"error": "Expired login attempt"}, 410)
             db.execute("UPDATE telegram_login_attempts SET claimed = 1 WHERE state = ?", (state,))
 
+        phase = "code_exchange"
         try:
             id_token = await asyncio.to_thread(
                 _exchange_code, code, row[0], client_id, client_secret, origin + CALLBACK
             )
+            phase = "id_token_verification"
             subject = await asyncio.to_thread(
                 verify_telegram_id_token, id_token,
                 client_id=client_id, expected_nonce=row[1], jwks_client=jwks,
             )
-        except (ValueError, InvalidTelegramIdentity, OSError, jwt.PyJWTError):
+        except (ValueError, InvalidTelegramIdentity, OSError, jwt.PyJWTError) as error:
+            # Never log tokens, URLs, response bodies or arbitrary exception text.
+            detail = str(error) if isinstance(error, InvalidTelegramIdentity) else type(error).__name__
+            cause = type(error.__cause__).__name__ if error.__cause__ else "none"
+            status = getattr(error, "code", None)
+            status = status if type(status) is int else 0
+            print(f"TELEGRAM_AUTH_FAILURE phase={phase} detail={detail} cause={cause} http={status}", flush=True)
             return _json({"error": "Telegram verification failed"}, 401)
 
         with closing(connect()) as db, db:
