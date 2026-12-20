@@ -100,7 +100,10 @@ def install_routes(mcp, connect):
                 telegram_subject TEXT
             )
         """)
-    jwks = jwt.PyJWKClient(TELEGRAM_JWKS, timeout=5)
+    # urllib does not decompress encoded responses before PyJWT parses JSON.
+    jwks = jwt.PyJWKClient(
+        TELEGRAM_JWKS, headers={"Accept-Encoding": "identity"}, timeout=5,
+    )
 
     @mcp.custom_route(START, methods=["POST"])
     async def start(request):
