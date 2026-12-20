@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.model.Conversation
 import kotlin.uuid.Uuid
@@ -31,6 +32,7 @@ class ConversationSessionManager(
     fun snapshot(): List<ConversationSession> = sessions.value.values.toList()
 
     fun getOrCreate(conversationId: Uuid): ConversationSession = synchronized(lock) {
+        check(scope.isActive) { "Conversation service is closed" }
         get(conversationId)?.let { return it }
         lateinit var session: ConversationSession
         session = ConversationSession(

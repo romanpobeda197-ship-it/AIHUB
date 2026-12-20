@@ -1,0 +1,25 @@
+{
+    auto_https disable_redirects
+}
+
+https://aihub.nrtstudio.pro:9443 {
+    tls {
+        issuer acme {
+            disable_tlsalpn_challenge
+        }
+    }
+
+    @core {
+        path /mcp /api/v1/*
+    }
+
+    handle @core {
+        reverse_proxy 127.0.0.1:8091 {
+            header_up Host 127.0.0.1:8090
+        }
+    }
+
+    handle {
+        respond "Unauthorized" 401
+    }
+}

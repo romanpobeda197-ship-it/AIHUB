@@ -43,6 +43,7 @@ class BackupManager(
     private val restoreMutex = Mutex()
 
     suspend fun createBackup(includeDatabase: Boolean, includeFiles: Boolean): File = withContext(Dispatchers.IO) {
+        requireGuestDatabase()
         val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
         val archive = File.createTempFile("backup_${timestamp}_", ".zip", context.cacheDir)
         val staging = Files.createTempDirectory(context.cacheDir.toPath(), "backup-").toFile()
@@ -92,6 +93,7 @@ class BackupManager(
 
     suspend fun stageRestore(archive: File, includeDatabase: Boolean, includeFiles: Boolean) =
         withContext(Dispatchers.IO) {
+            requireGuestDatabase()
             restoreMutex.withLock {
                 val restore = pendingRestore(context)
                 val staging = restore.createStagingDirectory()
@@ -161,6 +163,12 @@ class BackupManager(
                 }
             }
         }
+
+    private fun requireGuestDatabase() {
+        // The archive and startup restore still use guest settings and context.filesDir.
+        // An account Room connection here would mix data belonging to different users.
+        requireGuestBackupDatabase(database.openHelper.databaseName)
+    }
 
     private fun createDatabaseSnapshot(destination: File) {
         try {
@@ -235,5 +243,11 @@ class BackupManager(
                 )
             }
         }
+    }
+}
+
+internal fun requireGuestBackupDatabase(name: String?) {
+    check(name == SQLiteConfiguration.DATABASE_NAME) {
+        "Account backup requires an account-scoped archive and restore"
     }
 }

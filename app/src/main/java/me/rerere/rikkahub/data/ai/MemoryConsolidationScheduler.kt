@@ -4,6 +4,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -111,7 +118,7 @@ fun interface MemoryDreamKeepAlive {
  * 整理以记忆库为单位，一次覆盖这个记忆库下所有有新内容的对话；同一个记忆库同一时间只跑一次。
  */
 class MemoryConsolidationScheduler(
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val worker: MemoryConsolidationWorker,
     private val keepAlive: MemoryDreamKeepAlive = MemoryDreamKeepAlive { AutoCloseable {} },
     // 应用是否有界面在前台
@@ -119,7 +126,26 @@ class MemoryConsolidationScheduler(
     private val idleDelay: Duration = 2.minutes,
     private val maxPendingTurns: Int = 6,
 ) {
+    private val schedulerJob = SupervisorJob(scope.coroutineContext[Job])
+    private val scope = CoroutineScope(scope.coroutineContext + schedulerJob)
     private val lock = Any()
+
+    /** Called outside this scheduler before closing its account database. */
+    suspend fun shutdown() = withContext(NonCancellable) {
+        schedulerJob.cancelAndJoin()
+        synchronized(lock) {
+            pending.clear()
+            timers.clear()
+            runLocks.clear()
+            failed.clear()
+            status.value = emptyMap()
+        }
+    }
+
+    private suspend fun <T> owned(block: suspend () -> T): T {
+        val task = scope.async { block() }
+        return try { task.await() } finally { task.cancel() }
+    }
 
     // memoryId -> (conversationId -> 待整理的对话)
     private val pending = mutableMapOf<String, Map<Uuid, PendingMemoryConversation>>()
@@ -136,12 +162,14 @@ class MemoryConsolidationScheduler(
 
     /** 一轮对话结束：空闲一段时间后整理，攒够轮数就不再等 */
     fun onTurnFinished(conversation: Conversation) {
+        if (!scope.isActive) return
         // 应用不在前台时，聊天生成的前台服务一释放进程就可能被冻结，空闲计时走不完。
         // 所以趁它还在先把保活占住，一直占到这次整理结束
         val hold = if (isAppVisible()) null else keepAlive.acquire()
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var handedOver = false
             try {
+                currentCoroutineContext().ensureActive()
                 val item = worker.pendingOf(conversation) ?: return@launch
                 markPending(item)
                 if (!item.automatic) return@launch
@@ -158,7 +186,7 @@ class MemoryConsolidationScheduler(
     }
 
     /** [fork] 是从另一个对话分叉出来的：复制过来的轮次由原对话负责整理，这里不再整理一遍 */
-    suspend fun onConversationForked(fork: Conversation) {
+    suspend fun onConversationForked(fork: Conversation) = owned {
         worker.markConsolidated(fork)
     }
 
@@ -176,7 +204,7 @@ class MemoryConsolidationScheduler(
     }
 
     /** 应用启动时补上进程被杀前没来得及整理的对话 */
-    suspend fun resumePending() {
+    suspend fun resumePending() = owned {
         // 每个记忆库各查各的：一起查再截断的话，对话少的记忆库会被对话多的挤掉
         worker.memoryIdsWithUpdates().forEach { memoryId ->
             if (mergePending(memoryId, worker.findPending(memoryId))) restartTimer(memoryId)
@@ -185,6 +213,7 @@ class MemoryConsolidationScheduler(
 
     /** 用户手动整理整个记忆库：先处理所有待整理的对话，再把记忆库清理一遍 */
     fun organize(memoryId: String) {
+        if (!scope.isActive) return
         // 查数据库要一会儿，先标成进行中，免得这期间连点几下排上好几次整理
         if (status.value[memoryId]?.running == true) return
         updateStatus(memoryId) { it.copy(running = true) }
@@ -326,6 +355,7 @@ class MemoryConsolidationScheduler(
     private fun Map<Uuid, PendingMemoryConversation>.hasAutomatic() = values.any { it.automatic }
 
     private fun updateStatus(memoryId: String, transform: (MemoryConsolidationStatus) -> MemoryConsolidationStatus) {
+        if (!scope.isActive) return
         status.update { it + (memoryId to transform(it[memoryId] ?: MemoryConsolidationStatus())) }
     }
 }

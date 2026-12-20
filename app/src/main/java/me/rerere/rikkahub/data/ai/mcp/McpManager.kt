@@ -11,6 +11,16 @@ import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.types.ImageContent
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +54,30 @@ class McpManager(
     private val appScope: AppScope,
     private val filesManager: FilesManager,
 ) {
+    private val managerJob = SupervisorJob(appScope.coroutineContext[Job])
+    private val managerScope = CoroutineScope(appScope.coroutineContext + managerJob)
+    private val shutdownMutex = Mutex()
+    private var closed = false
+
+    private suspend fun <T> owned(block: suspend () -> T): T {
+        val task = managerScope.async { block() }
+        return try { task.await() } finally { task.cancel() }
+    }
+
+    /** Called by the account owner, outside managerScope, while settings/files remain open. */
+    suspend fun shutdown() = withContext(NonCancellable) {
+        shutdownMutex.withLock {
+            if (closed) return@withLock
+            managerJob.cancelAndJoin()
+            sessionRegistry.shutdown()
+            httpClient.close()
+            okHttpClient.dispatcher.cancelAll()
+            okHttpClient.connectionPool.evictAll()
+            okHttpClient.dispatcher.executorService.shutdown()
+            closed = true
+        }
+    }
+
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.MINUTES)
@@ -72,7 +106,7 @@ class McpManager(
     )
     private val oauthCoordinator = McpOAuthCoordinator(
         settingsStore = settingsStore,
-        appScope = appScope,
+        appScope = managerScope,
         oauthClient = OAuthHttpClient(okHttpClient),
         discoveryClient = McpOAuthDiscoveryClient(okHttpClient),
         callbackServer = oauthCallbackServer,
@@ -81,14 +115,14 @@ class McpManager(
     )
     private val sessionRegistry = McpSessionRegistry(
         settingsStore = settingsStore,
-        appScope = appScope,
+        appScope = managerScope,
         httpClient = httpClient,
         oauthCoordinator = oauthCoordinator,
         statusStore = statusStore,
     )
 
     init {
-        appScope.launch {
+        managerScope.launch {
             settingsStore.settingsFlow
                 .map { settings -> settings.mcpServers }
                 .distinctUntilChanged()
@@ -99,11 +133,13 @@ class McpManager(
     val syncingStatus: StateFlow<Map<Uuid, McpStatus>>
         get() = statusStore.status
 
-    fun getClient(config: McpServerConfig): Client? = sessionRegistry.getClient(config.id)
+    fun getClient(config: McpServerConfig): Client? =
+        if (managerScope.isActive) sessionRegistry.getClient(config.id) else null
 
     fun getStatus(config: McpServerConfig): Flow<McpStatus> = sessionRegistry.getStatus(config.id)
 
     fun getAllAvailableTools(assistant: Assistant): List<Triple<Uuid, String, McpTool>> {
+        if (!managerScope.isActive) return emptyList()
         val settings = settingsStore.settingsFlow.value
         return settings.mcpServers
             .filter { it.commonOptions.enable && it.id in assistant.mcpServers }
@@ -114,15 +150,15 @@ class McpManager(
             }
     }
 
-    suspend fun callTool(serverId: Uuid, toolName: String, args: JsonObject): List<UIMessagePart> {
+    suspend fun callTool(serverId: Uuid, toolName: String, args: JsonObject): List<UIMessagePart> = owned {
         val result = try {
             sessionRegistry.callTool(serverId, toolName, args)
         } catch (e: CancellationException) {
             throw e
         } catch (e: McpClientUnavailableException) {
-            return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
+            return@owned listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
         }
-        return result.content.map { content ->
+        result.content.map { content ->
             when (content) {
                 is TextContent -> UIMessagePart.Text(content.text)
                 is ImageContent -> convertImageContentToFilePart(content)
@@ -131,21 +167,23 @@ class McpManager(
         }
     }
 
-    suspend fun addClient(config: McpServerConfig) = sessionRegistry.addClient(config)
+    suspend fun addClient(config: McpServerConfig) = owned { sessionRegistry.addClient(config) }
 
-    suspend fun removeClient(config: McpServerConfig) = sessionRegistry.removeClient(config)
+    suspend fun removeClient(config: McpServerConfig) = owned { sessionRegistry.removeClient(config) }
 
-    suspend fun syncAll() = sessionRegistry.syncAll()
+    suspend fun syncAll() = owned { sessionRegistry.syncAll() }
 
     fun startAuthorization(config: McpServerConfig, context: Context) {
+        if (!managerScope.isActive) return
         oauthCoordinator.startAuthorization(config, context)
     }
 
     fun cancelAuthorization(config: McpServerConfig) {
+        if (!managerScope.isActive) return
         oauthCoordinator.cancelAuthorization(config.id)
     }
 
-    suspend fun clearAuthorization(config: McpServerConfig) {
+    suspend fun clearAuthorization(config: McpServerConfig) = owned {
         val freshConfig = oauthCoordinator.clearAuthorization(config)
         sessionRegistry.addClient(freshConfig)
     }

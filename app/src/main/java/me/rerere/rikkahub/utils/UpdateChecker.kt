@@ -37,6 +37,8 @@ class UpdateChecker(
 
     private fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
         emit(UiState.Loading)
+        // KaitHUB previews have no compatible update feed. Do not offer RikkaHub APKs.
+        if (BuildConfig.VERSION_NAME.startsWith("0.4.0-preview.")) return@flow
         emit(
             UiState.Success(
                 data = try {

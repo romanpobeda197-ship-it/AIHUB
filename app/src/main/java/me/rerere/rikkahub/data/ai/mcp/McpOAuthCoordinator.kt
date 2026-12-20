@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.oauth.OAuthAuthorizationLauncher
 import me.rerere.oauth.OAuthHttpClient
 import me.rerere.oauth.OAuthLoopbackCallbackServer
-import me.rerere.rikkahub.AppScope
+import kotlinx.coroutines.CoroutineScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
@@ -36,7 +36,7 @@ private val OAUTH_CALLBACK_TIMEOUT = 5.minutes
  */
 internal class McpOAuthCoordinator(
     private val settingsStore: SettingsStore,
-    private val appScope: AppScope,
+    private val appScope: CoroutineScope,
     private val oauthClient: OAuthHttpClient,
     private val discoveryClient: McpOAuthDiscoveryClient,
     private val callbackServer: OAuthLoopbackCallbackServer,
@@ -116,6 +116,7 @@ internal class McpOAuthCoordinator(
                 persistOAuthState(config.id, updated)
                 config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
             }.getOrElse {
+                if (it is CancellationException) throw it
                 Log.w(TAG, "Token refresh failed for ${config.commonOptions.name}: ${it.message}")
                 config
             }
@@ -129,6 +130,7 @@ internal class McpOAuthCoordinator(
         if (looksUnauthorized(error)) return true
         return runCatching { discoveryClient.discoverProtectedResource(config.serverUrl) }
             .onFailure {
+                if (it is CancellationException) throw it
                 Log.i(TAG, "OAuth probe failed for ${config.commonOptions.name}: ${it.message}")
             }
             .isSuccess
@@ -140,7 +142,7 @@ internal class McpOAuthCoordinator(
 
         // 部分服务器（如 Zomato）不提供 RFC 9728 元数据，按旧版规范退回到服务器 origin 作为授权服务器
         val protectedResource = runCatching { discoveryClient.discoverProtectedResource(serverUrl) }
-            .onFailure { Log.i(TAG, "Protected resource discovery failed, fallback to server origin: ${it.message}") }
+            .onFailure { if (it is CancellationException) throw it; Log.i(TAG, "Protected resource discovery failed, fallback to server origin: ${it.message}") }
             .getOrNull()
         val issuer = protectedResource?.authorizationServers?.firstOrNull()
             ?: McpOAuthDiscoveryClient.serverOrigin(serverUrl)

@@ -60,9 +60,14 @@ private val Context.settingsStore: DataStore<Preferences>
         settingsDataStore ?: createSettingsDataStore(applicationContext).also { settingsDataStore = it }
     }
 
-private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
-    val file = context.preferencesDataStoreFile(SETTINGS_STORE_NAME)
+private fun createSettingsDataStore(
+    context: Context,
+    name: String = SETTINGS_STORE_NAME,
+    scope: CoroutineScope? = null,
+): DataStore<Preferences> {
+    val file = context.preferencesDataStoreFile(name)
     return PreferenceDataStoreFactory.create(
+        scope = scope ?: CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob()),
         corruptionHandler = ReplaceFileCorruptionHandler { exception ->
             // 文件已损坏无法解析, 先留一份原文件用于排查/抢救, 再重建为空
             Log.e(TAG, "Settings datastore corrupted, resetting", exception)
@@ -82,6 +87,12 @@ private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
         ),
         produceFile = { file },
     )
+}
+
+/** An account graph owns this DataStore and cancels [scope] before opening another account. */
+internal fun createAccountSettingsStore(context: Context, name: String, scope: CoroutineScope): SettingsStore {
+    require(name.startsWith("kaithub_") && name.endsWith("_settings") && '/' !in name)
+    return SettingsStore(createSettingsDataStore(context.applicationContext, name, scope), scope)
 }
 
 /**

@@ -33,7 +33,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import me.rerere.rikkahub.AppScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -80,6 +81,8 @@ internal class McpStatusStore {
         _status.update { current -> current + (configId to status) }
     }
 
+    fun clear() { _status.value = emptyMap() }
+
     fun remove(configId: Uuid) {
         _status.update { current -> current - configId }
     }
@@ -93,12 +96,19 @@ internal class McpStatusStore {
  */
 internal class McpSessionRegistry(
     private val settingsStore: SettingsStore,
-    private val appScope: AppScope,
+    private val appScope: CoroutineScope,
     private val httpClient: HttpClient,
     private val oauthCoordinator: McpOAuthCoordinator,
     private val statusStore: McpStatusStore,
 ) {
     private val sessions = ConcurrentHashMap<Uuid, McpSession>()
+
+    /** Caller must cancel and join all registry callers/reconnect jobs first. */
+    suspend fun shutdown() {
+        sessions.values.toList().forEach { closeSession(it) }
+        sessions.clear()
+        statusStore.clear()
+    }
 
     fun getClient(configId: Uuid): Client? = sessions[configId]?.client
 
@@ -113,7 +123,9 @@ internal class McpSessionRegistry(
             val detached = sessions.remove(configId) ?: return@forEach
             oauthCoordinator.forget(configId)
             statusStore.remove(configId)
-            appScope.launch { closeSession(detached) }
+            appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) { closeSession(detached) }
+            }
         }
 
         activeConfigs.values.forEach { newConfig ->
@@ -418,7 +430,7 @@ internal class McpSessionRegistry(
         }
     }
 
-    private suspend fun closeClient(client: Client, serverName: String) {
+    private suspend fun closeClient(client: Client, serverName: String): Unit = withContext(NonCancellable + Dispatchers.IO) {
         runCatching { client.close() }
             .onFailure { Log.w(TAG, "Failed to close MCP client $serverName", it) }
     }
