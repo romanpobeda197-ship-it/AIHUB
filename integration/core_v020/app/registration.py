@@ -20,9 +20,7 @@ def normalize_identity(provider, provider_id):
             raise ValueError("Invalid phone")
 
     elif provider == "telegram":
-        if not re.fullmatch(
-            r"[1-9][0-9]{0,63}", provider_id
-        ):
+        if not 1 <= len(provider_id) <= 255 or not provider_id.isascii():
             raise ValueError("Invalid Telegram subject")
 
     else:
@@ -154,7 +152,7 @@ def selftest():
 
         for provider, value in [
             ("phone", "123"),
-            ("telegram", "invalid"),
+            ("telegram", ""),
             ("google", "test")
         ]:
             try:
@@ -193,3 +191,4 @@ def selftest():
 
 if __name__ == "__main__":
     selftest()
+
