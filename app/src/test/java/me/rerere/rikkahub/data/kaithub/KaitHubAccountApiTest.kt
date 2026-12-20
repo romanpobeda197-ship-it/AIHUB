@@ -5,8 +5,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
@@ -30,6 +32,50 @@ class KaitHubAccountApiTest {
         assertEquals("a", result.account.userId)
         assertEquals(98L, result.usage.remaining)
         assertEquals(86400L, result.usage.resetAt)
+    }
+
+    @Test
+    fun `Telegram start and exchange use Core contract`() = runTest {
+        val pollToken = "p".repeat(43)
+        var exchangeCount = 0
+        val api = KaitHubAccountApi(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals(KAIT_HUB_CORE_ORIGIN, request.url.toString().substringBefore("/api/"))
+            assertEquals("POST", request.method)
+            assertNull(request.header("Authorization"))
+            val (code, response) = when (request.url.encodedPath) {
+                "/api/v1/auth/telegram/start" ->
+                    200 to """{"authorization_url":"https://oauth.telegram.org/auth?state=sample","poll_token":"$pollToken","expires_at":300}"""
+                "/api/v1/auth/telegram/exchange" -> {
+                    val buffer = Buffer()
+                    checkNotNull(request.body).writeTo(buffer)
+                    assertEquals("""{"poll_token":"$pollToken"}""", buffer.readUtf8())
+                    if (exchangeCount++ == 0) 202 to """{"status":"pending"}"""
+                    else 200 to """{"token":"test-token","user_id":"a","expires_at":500}"""
+                }
+                else -> error("Unexpected URL")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(code).message("Test").body(response.toResponseBody()).build()
+        }.build())
+
+        val attempt = api.startTelegramLogin()
+        assertEquals("oauth.telegram.org", attempt.authorizationUrl.host)
+        assertNull(api.exchangeTelegramLogin(attempt))
+        val login = checkNotNull(api.exchangeTelegramLogin(attempt))
+        assertEquals("a", login.userId)
+        assertEquals("test-token", login.session().token)
+    }
+
+    @Test
+    fun `Telegram launch rejects a different browser origin`() {
+        val attempt = TelegramLoginAttempt("https://oauth.telegram.org.example.com/auth", "p".repeat(43), 300)
+        try {
+            attempt.authorizationUrl
+            fail("Expected invalid browser URL")
+        } catch (_: IOException) {
+            // Expected.
+        }
     }
 
     @Test

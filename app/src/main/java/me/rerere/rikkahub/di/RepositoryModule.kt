@@ -5,6 +5,9 @@ import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.files.WorkspaceStorageFactory
+import me.rerere.rikkahub.data.kaithub.AndroidKaitHubSessionStore
+import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
+import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FavoriteRepository
 import me.rerere.rikkahub.data.repository.FilesRepository
@@ -23,6 +26,16 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 
 val repositoryModule = module {
+    single { KaitHubAccountApi() }
+    single {
+        KaitHubSessionRepository(
+            api = get<KaitHubAccountApi>(),
+            store = AndroidKaitHubSessionStore(get()),
+            // This binding only serves the account page. It never switches the chat/MCP graph.
+            requireSafeAccountSwitch = {},
+        )
+    }
+
     single {
         ConversationRepository(get(), get(), get(), get(), get(), get())
     }

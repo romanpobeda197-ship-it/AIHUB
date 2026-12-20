@@ -153,6 +153,16 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
             contentPadding = innerPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item("kaithubAccount") {
+                CardGroup {
+                    item(
+                        onClick = { navController.navigate(Screen.KaitHubAccount) },
+                        headlineContent = { Text(stringResource(R.string.kaithub_account_title)) },
+                        supportingContent = { Text(stringResource(R.string.kaithub_account_telegram)) },
+                    )
+                }
+            }
+
             if (settings.isNotConfigured()) {
                 item {
                     ProviderConfigWarningCard(

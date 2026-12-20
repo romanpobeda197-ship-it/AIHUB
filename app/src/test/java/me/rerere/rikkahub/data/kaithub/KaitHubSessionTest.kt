@@ -111,6 +111,19 @@ class KaitHubSessionTest {
     }
 
     @Test
+    fun `a different account in the profile cannot be persisted`() = runTest {
+        val store = Store()
+        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        try {
+            repo.acceptVerifiedSession(session, expectedUserId = "user-b")
+            fail("Expected account mismatch")
+        } catch (_: IOException) {
+            assertNull(store.value)
+            assertNull(repo.profile.value)
+        }
+    }
+
+    @Test
     fun `replacement stays hidden until its token is saved`() = runTest {
         val writing = CompletableDeferred<Unit>()
         val finishWrite = CompletableDeferred<Unit>()

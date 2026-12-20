@@ -7,8 +7,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +42,38 @@ fun interface KaitHubProfileApi {
     suspend fun profile(session: KaitHubSession): KaitHubProfile
 }
 
+internal const val KAIT_HUB_CORE_ORIGIN = "https://aihub.nrtstudio.pro:9443"
+
+@Serializable
+internal class TelegramLoginAttempt(
+    @SerialName("authorization_url") private val rawAuthorizationUrl: String,
+    @SerialName("poll_token") internal val pollToken: String,
+    @SerialName("expires_at") val expiresAt: Long,
+) {
+    val authorizationUrl: HttpUrl
+        get() = rawAuthorizationUrl.toHttpUrlOrNull()?.takeIf {
+            it.isHttps && it.host == "oauth.telegram.org" && it.port == 443 &&
+                it.encodedPath == "/auth" && it.username.isEmpty() && it.password.isEmpty() &&
+                it.fragment == null
+        } ?: throw IOException("Invalid Telegram authorization URL")
+}
+
+@Serializable
+private class TelegramExchangeRequest(@SerialName("poll_token") val pollToken: String)
+
+@Serializable
+internal class TelegramLoginResult(
+    private val token: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("expires_at") private val expiresAt: Long,
+) {
+    fun session(): KaitHubSession = try {
+        KaitHubSession(KAIT_HUB_CORE_ORIGIN, token, expiresAt)
+    } catch (_: IllegalArgumentException) {
+        throw IOException("Invalid KaitHUB session response")
+    }
+}
+
 /** Dedicated client: never inherit provider credentials, logging, cookies or redirect behaviour. */
 class KaitHubAccountApi internal constructor(private val client: OkHttpClient) : KaitHubProfileApi {
     constructor() : this(
@@ -49,6 +85,40 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
     )
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val core = KAIT_HUB_CORE_ORIGIN.toHttpUrl()
+
+    internal suspend fun startTelegramLogin(): TelegramLoginAttempt = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(core.newBuilder().addPathSegments("api/v1/auth/telegram/start").build())
+            .header("Accept", "application/json")
+            .post("".toRequestBody())
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            val attempt = decode<TelegramLoginAttempt>(response)
+            if (!attempt.pollToken.matches(Regex("[A-Za-z0-9_-]{32,100}"))) {
+                throw IOException("Invalid Telegram login attempt")
+            }
+            attempt
+        }
+    }
+
+    internal suspend fun exchangeTelegramLogin(attempt: TelegramLoginAttempt): TelegramLoginResult? =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(TelegramExchangeRequest(attempt.pollToken))
+            val request = Request.Builder()
+                .url(core.newBuilder().addPathSegments("api/v1/auth/telegram/exchange").build())
+                .header("Accept", "application/json")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    202 -> null
+                    200 -> decode<TelegramLoginResult>(response)
+                    else -> throw KaitHubHttpException(response.code)
+                }
+            }
+        }
 
     override suspend fun profile(session: KaitHubSession): KaitHubProfile = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -58,24 +128,26 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw KaitHubHttpException(response.code)
-            val body = response.body ?: throw IOException("Missing KaitHUB profile")
-            // Bound even chunked responses. Never include a server response in an exception/log.
-            val source = body.source()
-            if (source.request(64 * 1024L + 1)) throw IOException("KaitHUB profile too large")
-            val result = try {
-                json.decodeFromString<KaitHubProfile>(source.readUtf8())
-            } catch (_: IllegalArgumentException) {
-                throw IOException("Invalid KaitHUB profile")
-            }
+            val result = decode<KaitHubProfile>(response)
             if (result.account.userId.isBlank() || result.account.scope != "account") {
                 throw IOException("Invalid KaitHUB account scope")
             }
             result
         }
     }
+
+    private inline fun <reified T> decode(response: Response): T {
+        val source = response.body?.source() ?: throw IOException("Missing KaitHUB response")
+        if (source.request(64 * 1024L + 1)) throw IOException("KaitHUB response too large")
+        return try {
+            json.decodeFromString<T>(source.readUtf8())
+        } catch (_: IllegalArgumentException) {
+            throw IOException("Invalid KaitHUB response")
+        }
+    }
 }
 
-/** Constructed only from a future verified login response, never from a phone number. */
+/** Account session returned by Core after verified login. */
 class KaitHubSession(serverUrl: String, internal val token: String, val expiresAt: Long) {
     val server: HttpUrl = serverUrl.toHttpUrl().also {
         require(it.isHttps && it.username.isEmpty() && it.password.isEmpty()) { "HTTPS origin required" }
