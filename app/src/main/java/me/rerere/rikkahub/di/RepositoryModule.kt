@@ -5,8 +5,10 @@ import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.files.WorkspaceStorageFactory
+import me.rerere.rikkahub.data.kaithub.ACCOUNT_FILES_DIRECTORY
 import me.rerere.rikkahub.data.kaithub.AndroidKaitHubSessionStore
 import me.rerere.rikkahub.data.kaithub.AccountLocalStores
+import me.rerere.rikkahub.data.kaithub.AccountLocalStore
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_CORE_ORIGIN
 import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
 import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
@@ -27,7 +29,7 @@ import me.rerere.workspace.ssh.SshConnectionPool
 import org.koin.dsl.module
 import org.koin.dsl.onClose
 
-val repositoryModule = module {
+internal val kaitHubAuthModule = module {
     single { KaitHubAccountApi() }
     single { AccountLocalStores(get(), KAIT_HUB_CORE_ORIGIN) }
     single {
@@ -37,7 +39,9 @@ val repositoryModule = module {
             accountStorage = get<AccountLocalStores>(),
         )
     }
+}
 
+internal fun repositoryModule(account: AccountLocalStore? = null) = module {
     single {
         ConversationRepository(get(), get(), get(), get(), get(), get())
     }
@@ -59,7 +63,14 @@ val repositoryModule = module {
     }
 
     single {
-        MediaCreationRepository(context = get(), database = get(), dao = get(), json = get())
+        val context: Context = get()
+        MediaCreationRepository(
+            database = get(),
+            dao = get(),
+            json = get(),
+            filesRoot = account?.filesRoot ?: context.filesDir,
+            excludedDirectory = ACCOUNT_FILES_DIRECTORY.takeIf { account == null },
+        )
     }
 
     single {
@@ -72,7 +83,7 @@ val repositoryModule = module {
 
     single {
         val context: Context = get()
-        WorkspaceStorageFactory.create(context)
+        account?.workspaceManager ?: WorkspaceStorageFactory.create(context)
     }
 
     single {
@@ -88,15 +99,16 @@ val repositoryModule = module {
     }
 
     single {
-        FilesManager(get(), get(), appScope = get<AppScope>())
+        account?.filesManager ?: FilesManager(get(), get(), appScope = get<AppScope>())
     }
 
     single {
-        ChatDraftStore(get(), get())
+        account?.chatDraftStore ?: ChatDraftStore(get(), get())
     }
 
     single {
-        SkillManager(get(), get())
+        val context: Context = get()
+        SkillManager(context, get(), account?.filesRoot ?: context.filesDir)
     }
 
     single {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,13 +26,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +52,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -58,6 +68,7 @@ import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import me.rerere.ui.toast.Toaster
 import me.rerere.ui.toast.rememberToasterState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -76,6 +87,10 @@ import me.rerere.rikkahub.ui.context.LocalSharedTransitionScope
 import me.rerere.rikkahub.ui.context.LocalTTSState
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
+import me.rerere.rikkahub.data.kaithub.AccountChatGraph
+import me.rerere.rikkahub.data.kaithub.AccountLocalStores
+import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
+import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.readStringPreference
 import me.rerere.rikkahub.ui.hooks.rememberCustomAsrState
@@ -144,8 +159,11 @@ import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.openUsageAccessSettings
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
+import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+
+internal val LocalKaitHubAccountChat = staticCompositionLocalOf { false }
 
 private const val TAG = "RouteActivity"
 private const val ACTION_TRANSLATE = "me.rerere.rikkahub.action.TRANSLATE"
@@ -161,8 +179,10 @@ fun conversationIntent(context: Context, conversationId: String): Intent =
 
 class RouteActivity : ComponentActivity() {
     private val okHttpClient by inject<OkHttpClient>()
-    private val settingsStore by inject<SettingsStore>()
-    private val mediaCreationRepository by inject<MediaCreationRepository>()
+    private val accountStores by inject<AccountLocalStores>()
+    private val accountSessions by inject<KaitHubSessionRepository>()
+    private val accountApi by inject<KaitHubAccountApi>()
+    private var openMediaCreation: (() -> Unit)? = null
     private var navStack: MutableList<NavKey>? = null
     private val pendingIntents = ArrayDeque<Intent>()
 
@@ -195,27 +215,103 @@ class RouteActivity : ComponentActivity() {
             handleIntent(intent)
         }
         setContent {
-            RikkahubTheme {
-                setSingletonImageLoaderFactory { context ->
-                    ImageLoader.Builder(context)
-                        .crossfade(true)
-                        .components {
-                            add(
-                                OkHttpNetworkFetcherFactory(
-                                    callFactory = { okHttpClient },
-                                    cacheStrategy = { CacheControlCacheStrategy() },
-                                )
+            setSingletonImageLoaderFactory { context ->
+                ImageLoader.Builder(context)
+                    .crossfade(true)
+                    .components {
+                        add(
+                            OkHttpNetworkFetcherFactory(
+                                callFactory = { okHttpClient },
+                                cacheStrategy = { CacheControlCacheStrategy() },
                             )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                add(AnimatedImageDecoder.Factory())
-                            } else {
-                                add(GifDecoder.Factory())
-                            }
-                            add(SvgDecoder.Factory(scaleToDensity = true))
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            add(AnimatedImageDecoder.Factory())
+                        } else {
+                            add(GifDecoder.Factory())
                         }
-                        .build()
+                        add(SvgDecoder.Factory(scaleToDensity = true))
+                    }
+                    .build()
+            }
+            AccountRoutes()
+        }
+    }
+
+    @Composable
+    private fun AccountRoutes() {
+        val ready by (application as RikkaHubApp).accountReady.collectAsStateWithLifecycle()
+        val access by accountStores.activeAccess.collectAsState()
+        val selected = access
+        when {
+            !ready -> RikkahubTheme { AccountLoading() }
+            selected == null -> RikkahubTheme { AppRoutes() }
+            else -> key(selected) {
+                var graph by remember { mutableStateOf<AccountChatGraph?>(null) }
+                var failed by remember { mutableStateOf(false) }
+                var attempt by remember { mutableIntStateOf(0) }
+                var signOut by remember { mutableStateOf(false) }
+                LaunchedEffect(attempt, signOut) {
+                    failed = false
+                    try {
+                        if (signOut) {
+                            accountSessions.clearLocalSession()
+                            return@LaunchedEffect
+                        }
+                        graph = accountStores.chatGraph(selected, accountSessions, accountApi)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Cannot open KaitHUB account chat", error)
+                        failed = true
+                    }
                 }
-                AppRoutes()
+                val current = graph
+                when {
+                    current != null -> KoinIsolatedContext(context = current.application) {
+                        RikkahubTheme { AppRoutes(forAccount = true) }
+                    }
+                    failed -> RikkahubTheme {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.kaithub_account_error_restore))
+                                TextButton(onClick = {
+                                    signOut = false
+                                    attempt++
+                                }) {
+                                    Text(stringResource(R.string.kaithub_account_retry))
+                                }
+                                TextButton(onClick = {
+                                    signOut = true
+                                    attempt++
+                                }) {
+                                    Text(stringResource(R.string.kaithub_account_logout))
+                                }
+                            }
+                        }
+                    }
+                    else -> RikkahubTheme { AccountLoading() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AccountLoading() {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+    }
+
+    @Composable
+    private fun AccountFeatureUnavailable() {
+        val navigator = LocalNavController.current
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.kaithub_account_search_unavailable))
+                TextButton(onClick = { navigator.popBackStack() }) {
+                    Text(stringResource(R.string.back))
+                }
             }
         }
     }
@@ -241,7 +337,7 @@ class RouteActivity : ComponentActivity() {
         val destination = when (intent.action) {
             ACTION_TRANSLATE -> Screen.Translator
             ACTION_MEDIA_CREATION -> {
-                openNewMediaCreation(backStack)
+                openMediaCreation?.invoke()
                 null
             }
             Intent.ACTION_SEND -> Screen.ShareHandler(
@@ -259,14 +355,6 @@ class RouteActivity : ComponentActivity() {
         }
     }
 
-    // 快捷方式没有指定会话，打开一个空会话
-    private fun openNewMediaCreation(backStack: MutableList<NavKey>) {
-        lifecycleScope.launch {
-            val destination = Screen.MediaCreation(mediaCreationRepository.newSession().id.toString())
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
-        }
-    }
-
     // 媒体创作的通知带着会话 ID，点击后直接打开那个会话
     private fun mediaCreationDestination(intent: Intent): Screen? {
         val sessionId = intent.getStringExtra(MediaCreationForegroundService.EXTRA_MEDIA_SESSION_ID) ?: return null
@@ -275,8 +363,11 @@ class RouteActivity : ComponentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    fun AppRoutes() {
+    private fun AppRoutes(forAccount: Boolean = false) {
         val toastState = rememberToasterState()
+        val settingsStore = koinInject<SettingsStore>()
+        val mediaCreationRepository = koinInject<MediaCreationRepository>()
+        val appScope = koinInject<AppScope>()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
         val tts = rememberCustomTtsState()
         val asr = rememberCustomAsrState()
@@ -294,7 +385,7 @@ class RouteActivity : ComponentActivity() {
         val migrationState by DatabaseMigrationTracker.state.collectAsStateWithLifecycle()
 
         val startScreen = Screen.Chat(
-            id = if (readBooleanPreference("create_new_conversation_on_start", true)) {
+            id = if (forAccount || readBooleanPreference("create_new_conversation_on_start", true)) {
                 Uuid.random().toString()
             } else {
                 readStringPreference(
@@ -305,8 +396,22 @@ class RouteActivity : ComponentActivity() {
         )
 
         val backStack = rememberNavBackStack(startScreen)
+        DisposableEffect(backStack) {
+            onDispose {
+                if (navStack === backStack) {
+                    navStack = null
+                    openMediaCreation = null
+                }
+            }
+        }
         SideEffect {
             navStack = backStack
+            openMediaCreation = {
+                appScope.launch {
+                    val destination = Screen.MediaCreation(mediaCreationRepository.newSession().id.toString())
+                    if (navStack === backStack && backStack.lastOrNull() != destination) backStack.add(destination)
+                }
+            }
             while (pendingIntents.isNotEmpty()) {
                 handleIntent(pendingIntents.removeFirst())
             }
@@ -315,6 +420,7 @@ class RouteActivity : ComponentActivity() {
         SharedTransitionLayout {
             CompositionLocalProvider(
                 LocalNavController provides Navigator(backStack),
+                LocalKaitHubAccountChat provides forAccount,
                 LocalSharedTransitionScope provides this,
                 LocalSettings provides settings,
                 LocalToaster provides toastState,
@@ -425,7 +531,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.Setting> {
-                                SettingPage()
+                                SettingPage(forAccount = forAccount)
                             }
 
                             entry<Screen.KaitHubAccount> {
@@ -433,7 +539,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.Backup> {
-                                BackupPage()
+                                if (!forAccount) BackupPage()
                             }
 
                             entry<Screen.ImageGen> {
@@ -503,12 +609,12 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.SettingSearch> {
-                                SettingSearchPage()
+                                if (forAccount) AccountFeatureUnavailable() else SettingSearchPage()
                             }
 
                             entry<Screen.SettingSearchDetail> { key ->
                                 val id = Uuid.parse(key.serviceId)
-                                SettingSearchDetailPage(id)
+                                if (forAccount) AccountFeatureUnavailable() else SettingSearchDetailPage(id)
                             }
 
                             entry<Screen.SettingSpeech> {
@@ -544,7 +650,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.SettingWeb> {
-                                SettingWebPage()
+                                if (!forAccount) SettingWebPage()
                             }
 
                             entry<Screen.Debug> {

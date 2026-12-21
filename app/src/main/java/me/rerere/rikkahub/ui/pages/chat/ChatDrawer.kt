@@ -74,6 +74,7 @@ import me.rerere.hugeicons.stroke.Sparkles
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.TransactionHistory
 import me.rerere.rikkahub.BuildConfig
+import me.rerere.rikkahub.LocalKaitHubAccountChat
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
@@ -198,10 +199,12 @@ fun ChatDrawerContent(
                 UpdateCard(vm)
             }
 
-            BackupReminderCard(
-                settings = settings,
-                onClick = { navController.navigate(Screen.Backup) },
-            )
+            if (!LocalKaitHubAccountChat.current) {
+                BackupReminderCard(
+                    settings = settings,
+                    onClick = { navController.navigate(Screen.Backup) },
+                )
+            }
 
             // 用户头像和昵称自定义区域
             Row(

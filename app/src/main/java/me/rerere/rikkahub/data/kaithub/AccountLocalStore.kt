@@ -3,6 +3,8 @@ package me.rerere.rikkahub.data.kaithub
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -31,6 +33,16 @@ internal class AccountLocalStore private constructor(
     val filesRoot: File,
     private val lifetime: AccountLifetime,
 ) : Closeable {
+    private val graphMutex = Mutex()
+    private var graph: AccountChatGraph? = null
+    private var retiring = false
+
+    suspend fun chatGraph(sessions: KaitHubSessionRepository, api: KaitHubAccountApi): AccountChatGraph =
+        graphMutex.withLock {
+            check(!retiring) { "Account storage is no longer active" }
+            graph ?: AccountChatGraph(context, this, sessions, api).also { graph = it }
+        }
+
     val settingsStore: SettingsStore by lazy {
         createAccountSettingsStore(context, settingsStoreName, lifetime.storageScope)
     }
@@ -89,7 +101,12 @@ internal class AccountLocalStore private constructor(
 
     /** Finish account-owned writes before closing their Room connection. */
     suspend fun shutdown() {
-        lifetime.shutdown { database.close() }
+        graphMutex.withLock {
+            retiring = true
+            graph?.shutdown()
+            graph = null
+            lifetime.shutdown { database.close() }
+        }
     }
 
     override fun close() = runBlocking(Dispatchers.IO) { shutdown() }

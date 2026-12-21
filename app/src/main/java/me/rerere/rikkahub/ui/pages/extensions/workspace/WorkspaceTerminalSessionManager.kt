@@ -106,6 +106,10 @@ class WorkspaceTerminalSessionManager internal constructor(
         }
     }
 
+    internal suspend fun shutdown() = withContext(Dispatchers.Main.immediate) {
+        (creationJobs.keys + workspaceStates.value.keys).forEach { closeWorkspace(it) }
+    }
+
     private fun launchCreateTab(workspace: WorkspaceEntity, onlyIfEmpty: Boolean) {
         val root = workspace.root
         if (root in creationJobs) return

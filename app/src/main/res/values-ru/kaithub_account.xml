@@ -16,4 +16,5 @@
   <string name="kaithub_account_error_denied">Этот аккаунт KaitHUB недоступен.</string>
   <string name="kaithub_account_error_expired">Время подтверждения истекло. Начните вход заново.</string>
   <string name="kaithub_account_error_rate_limit">Слишком много попыток входа. Попробуйте позже.</string>
+  <string name="kaithub_account_search_unavailable">В аккаунте пока недоступны внешние сервисы поиска.</string>
 </resources>

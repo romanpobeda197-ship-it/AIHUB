@@ -30,7 +30,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-val viewModelModule = module {
+internal fun viewModelModule(forAccount: Boolean = false) = module {
     viewModel<ChatVM> { params ->
         ChatVM(
             id = params.get(),
@@ -44,6 +44,7 @@ val viewModelModule = module {
             backgroundShellManager = get(),
             draftStore = get(),
             appScope = get(),
+            rememberGuestConversation = !forAccount,
         )
     }
     viewModelOf(::ChatDrawerVM)

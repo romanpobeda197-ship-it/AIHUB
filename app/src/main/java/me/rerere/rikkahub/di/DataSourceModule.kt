@@ -13,6 +13,7 @@ import me.rerere.ai.provider.ProviderManager
 import me.rerere.common.http.AcceptLanguageBuilder
 import me.rerere.mediagen.provider.MediaGenerationManager
 import me.rerere.rikkahub.AppScope
+import me.rerere.rikkahub.data.kaithub.AccountLocalStore
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.data.ai.AIRequestInterceptor
 import me.rerere.rikkahub.data.ai.ConversationMetaGenerator
@@ -51,14 +52,14 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-val dataSourceModule = module {
+internal fun dataSourceModule(account: AccountLocalStore? = null) = module {
     single {
-        SettingsStore(context = get(), scope = get())
+        account?.settingsStore ?: SettingsStore(context = get(), scope = get())
     }
 
     single {
         val context: Context = get()
-        AppDatabaseFactory.create(context)
+        account?.database ?: AppDatabaseFactory.create(context)
     }
 
     single {
@@ -171,7 +172,7 @@ val dataSourceModule = module {
         val settingsStore: SettingsStore = get()
         val acceptLang = AcceptLanguageBuilder.fromAndroid(get())
             .build()
-        java.net.Authenticator.setDefault(SettingsSocks5Authenticator(settingsStore))
+        if (account == null) java.net.Authenticator.setDefault(SettingsSocks5Authenticator(settingsStore))
         val initialNetworkSetting = settingsStore.settingsFlow.value.networkSetting
         val appliedProxySetting = AtomicReference(
             Triple(
@@ -182,7 +183,7 @@ val dataSourceModule = module {
         )
         lateinit var client: OkHttpClient
         client = OkHttpClient.Builder()
-            .proxySelector(SettingsProxySelector(settingsStore))
+            .proxySelector(SettingsProxySelector(settingsStore, allowSocks = account == null))
             .proxyAuthenticator(SettingsProxyAuthenticator(settingsStore))
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.MINUTES)
@@ -238,7 +239,7 @@ val dataSourceModule = module {
                 level = HttpLoggingInterceptor.Level.HEADERS
             })
             .build()
-        client.also { SearchService.init(it, get()) }
+        client.also { if (account == null) SearchService.init(it, get()) }
     }
 
     single {

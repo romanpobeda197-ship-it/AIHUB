@@ -317,6 +317,7 @@ class ChatService(
                 generationId = generationId,
                 conversationId = conversationId,
                 activity = activity,
+                onTimeout = { serviceScope.launch { stopGeneration(conversationId) } },
             )
             try {
                 block()

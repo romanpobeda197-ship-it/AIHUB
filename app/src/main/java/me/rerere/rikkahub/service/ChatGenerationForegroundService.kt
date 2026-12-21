@@ -11,12 +11,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.launch
-import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.conversationIntent
-import org.koin.android.ext.android.inject
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatGenerationFgs"
@@ -36,12 +34,14 @@ class ChatGenerationForegroundService : Service() {
         private const val EXTRA_ACTIVITY = "activity"
 
         const val NOTIFICATION_ID = 2002
+        private val onTimeoutByGeneration = ConcurrentHashMap<String, () -> Unit>()
 
         fun acquire(
             context: Context,
             generationId: Uuid,
             conversationId: Uuid,
             activity: SessionActivity = SessionActivity.Generating,
+            onTimeout: () -> Unit,
         ): Boolean {
             val intent = Intent(context, ChatGenerationForegroundService::class.java).apply {
                 action = ACTION_ACQUIRE
@@ -49,15 +49,18 @@ class ChatGenerationForegroundService : Service() {
                 putExtra(EXTRA_CONVERSATION_ID, conversationId.toString())
                 putExtra(EXTRA_ACTIVITY, activity.name)
             }
+            onTimeoutByGeneration[generationId.toString()] = onTimeout
             return runCatching {
                 ContextCompat.startForegroundService(context, intent)
                 true
             }.onFailure {
+                onTimeoutByGeneration.remove(generationId.toString())
                 Log.e(TAG, "Unable to start chat generation foreground service", it)
             }.getOrDefault(false)
         }
 
         fun release(context: Context, generationId: Uuid) {
+            onTimeoutByGeneration.remove(generationId.toString())
             val intent = Intent(context, ChatGenerationForegroundService::class.java).apply {
                 action = ACTION_RELEASE
                 putExtra(EXTRA_GENERATION_ID, generationId.toString())
@@ -74,8 +77,6 @@ class ChatGenerationForegroundService : Service() {
 
     private val activeGenerations = linkedMapOf<String, ActiveGeneration>()
     private var isForeground = false
-    private val appScope: AppScope by inject()
-    private val chatService: ChatService by inject()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -99,14 +100,9 @@ class ChatGenerationForegroundService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.e(TAG, "Foreground service timed out (type=$fgsType)")
-        activeGenerations.values
-            .mapNotNull { runCatching { Uuid.parse(it.conversationId) }.getOrNull() }
-            .distinct()
-            .forEach { conversationId ->
-                appScope.launch {
-                    chatService.stopGeneration(conversationId)
-                }
-            }
+        activeGenerations.keys.forEach { id ->
+            onTimeoutByGeneration.remove(id)?.invoke()
+        }
         // Android only allows a few seconds after onTimeout before raising RemoteServiceException.
         stopService()
     }

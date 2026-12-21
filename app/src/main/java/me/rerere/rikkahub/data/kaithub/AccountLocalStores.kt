@@ -25,6 +25,12 @@ internal class AccountLocalStores(context: Context, serverOrigin: String) : Kait
 
     override suspend fun deactivate() = owner.clear()
 
+    suspend fun chatGraph(
+        access: AccountStoreOwner.Access,
+        sessions: KaitHubSessionRepository,
+        api: KaitHubAccountApi,
+    ): AccountChatGraph = owner.withStore(access) { it.chatGraph(sessions, api) }
+
     suspend fun <T> withChatData(
         access: AccountStoreOwner.Access,
         block: suspend (AccountLocalStore.ChatData) -> T,

@@ -11,6 +11,7 @@ import java.io.File
 class SkillManager(
     private val context: Context,
     private val settingsStore: SettingsStore,
+    private val filesRoot: File = context.filesDir,
 ) {
     companion object {
         private const val TAG = "SkillManager"
@@ -22,13 +23,13 @@ class SkillManager(
     private var builtinExtracted = false
 
     fun getSkillsDir(): File {
-        val dir = context.filesDir.resolve(FileFolders.SKILLS)
+        val dir = filesRoot.resolve(FileFolders.SKILLS)
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
 
     fun getBuiltinSkillsDir(): File {
-        val dir = context.filesDir.resolve(FileFolders.BUILTIN_SKILLS)
+        val dir = filesRoot.resolve(FileFolders.BUILTIN_SKILLS)
         if (!dir.exists()) dir.mkdirs()
         return dir
     }

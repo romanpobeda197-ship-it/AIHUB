@@ -81,6 +81,7 @@ class ChatVM(
     private val backgroundShellManager: BackgroundShellManager,
     private val draftStore: ChatDraftStore,
     private val appScope: AppScope,
+    private val rememberGuestConversation: Boolean = true,
 ) : ViewModel() {
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
@@ -142,7 +143,7 @@ class ChatVM(
         launchDraftSync()
 
         // 记住对话ID, 方便下次启动恢复
-        context.writeStringPreference("lastConversationId", _conversationId.toString())
+        if (rememberGuestConversation) context.writeStringPreference("lastConversationId", _conversationId.toString())
     }
 
     override fun onCleared() {
@@ -211,7 +212,7 @@ class ChatVM(
         // 没落库的新会话只有“启动时打开上次的会话”才回得去
         val reachable = chatService.isConversationPersisted(_conversationId) ||
             (
-                !context.readBooleanPreference("create_new_conversation_on_start", true) &&
+                rememberGuestConversation && !context.readBooleanPreference("create_new_conversation_on_start", true) &&
                     context.readStringPreference("lastConversationId") == _conversationId.toString()
                 )
         appScope.launch {

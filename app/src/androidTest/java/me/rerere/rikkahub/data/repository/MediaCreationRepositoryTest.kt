@@ -42,7 +42,7 @@ class MediaCreationRepositoryTest {
             .openHelperFactory(RequerySQLiteOpenHelperFactory())
             .build()
         dao = database.mediaCreationDao()
-        repository = MediaCreationRepository(context, database, dao, Json)
+        repository = MediaCreationRepository(database, dao, Json, context.filesDir)
         session = repository.getOrCreateEmptySession(MediaCreationDraft())
     }
 

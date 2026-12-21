@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.repository
 
-import android.content.Context
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -18,6 +17,7 @@ import me.rerere.rikkahub.data.db.entity.MediaCreationNodeEntity
 import me.rerere.rikkahub.data.db.entity.MediaCreationRecordEntity
 import me.rerere.rikkahub.data.db.entity.MediaCreationSessionEntity
 import me.rerere.rikkahub.data.files.FileFolders
+import me.rerere.rikkahub.data.files.ManagedFileRoot
 import me.rerere.rikkahub.data.model.MediaCreationDraft
 import me.rerere.rikkahub.data.model.MediaCreationNode
 import me.rerere.rikkahub.data.model.MediaCreationOutput
@@ -38,20 +38,22 @@ import kotlin.uuid.Uuid
  * 下是草稿里还没有提交的素材，从相册选进来的和选用已有产出时复制过来的都在这里。删除记录或会话时连同目录一起删除。
  */
 class MediaCreationRepository(
-    private val context: Context,
     private val database: AppDatabase,
     private val dao: MediaCreationDAO,
     private val json: Json,
+    private val filesRoot: File,
+    excludedDirectory: String? = null,
 ) {
+    private val managedRoot = ManagedFileRoot(filesRoot, excludedDirectory)
     private val activeStatuses = MediaCreationStatus.ACTIVE.map { it.name }
 
     // ---- 文件 ----
 
-    fun resolve(path: String): File = File(context.filesDir, path)
+    fun resolve(path: String): File = managedRoot.relative(path)
 
-    fun relativePath(file: File): String = file.relativeTo(context.filesDir).path
+    fun relativePath(file: File): String = file.relativeTo(filesRoot).path
 
-    fun sessionDir(sessionId: Uuid): File = File(context.filesDir, "${FileFolders.MEDIA_CREATION}/$sessionId")
+    fun sessionDir(sessionId: Uuid): File = resolve("${FileFolders.MEDIA_CREATION}/$sessionId")
 
     fun recordDir(sessionId: Uuid, recordId: Uuid): File = File(sessionDir(sessionId), recordId.toString())
 

@@ -48,6 +48,7 @@ class ChatToolFactory(
     private val backgroundShellManager: BackgroundShellManager,
     private val providerManager: ProviderManager,
     private val filesManager: FilesManager,
+    private val externalSearchAvailable: Boolean = true,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -62,7 +63,7 @@ class ChatToolFactory(
             if (assistant.enableMemory) {
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
             }
-            if (shouldUseExternalWebSearch(assistant, model)) {
+            if (externalSearchAvailable && shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))
             }
             addAll(localTools.getTools(assistant.localTools))

@@ -16,4 +16,5 @@
   <string name="kaithub_account_error_denied">This KaitHUB account is unavailable.</string>
   <string name="kaithub_account_error_expired">The sign-in request expired. Start again.</string>
   <string name="kaithub_account_error_rate_limit">Too many sign-in requests. Try again later.</string>
+  <string name="kaithub_account_search_unavailable">External search providers are unavailable in this account.</string>
 </resources>

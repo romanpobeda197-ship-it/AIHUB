@@ -26,7 +26,7 @@ import me.rerere.rikkahub.web.WebServerManager
 import me.rerere.tts.provider.TTSManager
 import org.koin.dsl.module
 
-val appModule = module {
+internal fun appModule(forAccount: Boolean = false) = module {
     single<Json> { JsonInstant }
 
     single {
@@ -78,7 +78,7 @@ val appModule = module {
 
     // 生成通知与业务解耦：ChatService 只发事件，通知由这里消费；
     // createdAtStart 保证进程启动即订阅，否则后台生成的事件会因无订阅者而丢失
-    single(createdAtStart = true) {
+    single(createdAtStart = !forAccount) {
         ChatNotificationManager(
             context = get(),
             appScope = get(),
@@ -97,7 +97,7 @@ val appModule = module {
     }
 
     // 同上，进程启动即开始监听前后台切换
-    single(createdAtStart = true) {
+    single(createdAtStart = !forAccount) {
         ChatFloatingWindows(
             context = get(),
             appScope = get(),
@@ -118,6 +118,7 @@ val appModule = module {
             backgroundShellManager = get(),
             providerManager = get(),
             filesManager = get(),
+            externalSearchAvailable = !forAccount,
         )
     }
 

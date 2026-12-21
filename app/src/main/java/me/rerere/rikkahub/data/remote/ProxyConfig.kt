@@ -75,15 +75,20 @@ class SettingsSocks5Authenticator(
 class SettingsProxySelector(
     private val settingsStore: SettingsStore,
     private val systemProxySelector: ProxySelector? = ProxySelector.getDefault(),
+    private val allowSocks: Boolean = true,
 ) : ProxySelector() {
     override fun select(uri: URI): List<Proxy> {
-        settingsStore.settingsFlow.value.networkSetting.proxyUrl.toProxyOrNull()?.let { proxy ->
-            return listOf(proxy)
+        val configuredProxy = settingsStore.settingsFlow.value.networkSetting.proxyUrl.toProxyOrNull()
+        val proxies = if (configuredProxy != null) {
+            listOf(configuredProxy)
+        } else {
+            runCatching { systemProxySelector?.select(uri) }.getOrNull().orEmpty()
+        }.ifEmpty { listOf(Proxy.NO_PROXY) }
+        // SOCKS authentication uses a process-wide JVM authenticator.
+        if (!allowSocks && proxies.any { it.type() == Proxy.Type.SOCKS }) {
+            throw IOException("SOCKS proxy is unavailable in the KaitHUB account")
         }
-        return runCatching { systemProxySelector?.select(uri) }
-            .getOrNull()
-            .orEmpty()
-            .ifEmpty { listOf(Proxy.NO_PROXY) }
+        return proxies
     }
 
     override fun connectFailed(uri: URI, socketAddress: SocketAddress, exception: IOException) {
