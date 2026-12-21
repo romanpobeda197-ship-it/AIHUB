@@ -36,11 +36,14 @@ sealed interface ThinkingStep {
  */
 sealed interface MessagePartBlock {
     data class ThinkingBlock(val steps: List<ThinkingStep>) : MessagePartBlock
-    data class ContentBlock(val part: UIMessagePart, val index: Int) : MessagePartBlock
+    data class ContentBlock(
+        val part: UIMessagePart,
+        val index: Int,
+        val isGeneratedImage: Boolean = false,
+    ) : MessagePartBlock
 
     /** 成功执行的 chart_display 工具调用, 在正文中以图表卡片展示 */
     data class ChartBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
-    data class GeneratedImageBlock(val image: UIMessagePart.Image, val index: Int) : MessagePartBlock
 }
 
 /**
@@ -75,7 +78,7 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 when {
                     image != null -> {
                         flushThinkingSteps()
-                        result.add(MessagePartBlock.GeneratedImageBlock(image, index))
+                        result.add(MessagePartBlock.ContentBlock(image, index, isGeneratedImage = true))
                     }
                     part.isSuccessfulChartDisplay() -> {
                         flushThinkingSteps()

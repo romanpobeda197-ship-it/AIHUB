@@ -58,7 +58,10 @@ class KaitHubImageToolTest {
             input = arguments.toString(),
             output = output,
         )
-        assertEquals(listOf(MessagePartBlock.GeneratedImageBlock(saved, 0)), listOf(part).groupMessageParts())
+        assertEquals(
+            listOf(MessagePartBlock.ContentBlock(saved, 0, isGeneratedImage = true)),
+            listOf(part).groupMessageParts(),
+        )
     }
 
     @Test
