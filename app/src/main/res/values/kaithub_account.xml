@@ -21,4 +21,5 @@
   <string name="kaithub_account_error_profile">KaitHUB received a session, but could not verify the account profile.</string>
   <string name="kaithub_account_error_local_session">KaitHUB could not open or save the account on this device.</string>
   <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
+  <string name="kaithub_account_sign_in">Sign in to KaitHUB</string>
 </resources>

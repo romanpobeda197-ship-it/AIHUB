@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.context
 
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigation3.runtime.NavKey
 import me.rerere.rikkahub.Screen
 
@@ -53,4 +55,8 @@ class PopUpToBuilder {
 
 val LocalNavController = compositionLocalOf<Navigator> {
     error("No Navigator provided")
+}
+
+internal val LocalChatDrawerStoreOwner = staticCompositionLocalOf<ViewModelStoreOwner> {
+    error("No chat drawer ViewModelStoreOwner provided")
 }
