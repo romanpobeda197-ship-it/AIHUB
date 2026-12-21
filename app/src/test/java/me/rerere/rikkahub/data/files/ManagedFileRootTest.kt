@@ -30,6 +30,38 @@ class ManagedFileRootTest {
     }
 
     @Test
+    fun `guest root rejects account files while account root resolves its own files`() {
+        val root = temporaryFolder.newFolder("files")
+        val account = File(root, "kaithub/account")
+        val guest = ManagedFileRoot(root, excludedDirectory = "kaithub")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            guest.relative("kaithub/account/upload/photo.jpg")
+        }
+        assertEquals(
+            File(root, "kaithub-legacy/photo.jpg").canonicalFile,
+            guest.relative("kaithub-legacy/photo.jpg"),
+        )
+        assertEquals(
+            File(account, "upload/photo.jpg").canonicalFile,
+            ManagedFileRoot(account).relative("upload/photo.jpg"),
+        )
+    }
+
+    @Test
+    fun `guest root rejects a symlink into account files`() {
+        val root = temporaryFolder.newFolder("files")
+        val account = File(root, "kaithub/account").apply { mkdirs() }
+        File(account, "photo.jpg").writeText("account attachment")
+        Files.createSymbolicLink(File(root, "alias").toPath(), account.toPath())
+
+        val guest = ManagedFileRoot(root, excludedDirectory = "kaithub")
+        assertThrows(IllegalArgumentException::class.java) {
+            guest.relative("alias/photo.jpg")
+        }
+    }
+
+    @Test
     fun `rejects symlink escaping account root`() {
         val root = temporaryFolder.newFolder("account")
         val outside = temporaryFolder.newFolder("outside")

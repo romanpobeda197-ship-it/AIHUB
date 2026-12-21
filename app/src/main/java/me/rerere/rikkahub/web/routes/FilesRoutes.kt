@@ -24,14 +24,10 @@ import me.rerere.rikkahub.web.NotFoundException
 import me.rerere.rikkahub.web.dto.UploadFilesResponseDto
 import me.rerere.rikkahub.web.dto.UploadedFileDto
 import java.io.ByteArrayOutputStream
-import java.io.File
 
 private const val MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024 // 20 MB
 
-fun Route.filesRoutes(
-    filesManager: FilesManager,
-    context: Context
-) {
+fun Route.filesRoutes(filesManager: FilesManager) {
     route("/files") {
         // POST /api/files/upload - Upload files
         post("/upload") {
@@ -119,17 +115,13 @@ fun Route.filesRoutes(
             val relativePath = call.pathParameters.getAll("path")?.joinToString("/")
                 ?: throw BadRequestException("Missing file path")
 
-            // Validate path to prevent directory traversal attacks
-            if (relativePath.contains("..") || relativePath.startsWith("/")) {
+            if (relativePath.split('/').any { it == ".." }) {
                 throw BadRequestException("Invalid file path")
             }
-
-            val filesDir = context.filesDir
-            val file = File(filesDir, relativePath)
-
-            // Ensure the file is within the app's files directory
-            if (!file.canonicalPath.startsWith(filesDir.canonicalPath)) {
-                throw BadRequestException("Invalid file path")
+            val file = try {
+                filesManager.resolveFile(relativePath)
+            } catch (_: IllegalArgumentException) {
+                throw NotFoundException("File not found")
             }
 
             if (!file.exists() || !file.isFile) {

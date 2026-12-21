@@ -19,6 +19,7 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
+import me.rerere.rikkahub.data.kaithub.ACCOUNT_FILES_DIRECTORY
 import me.rerere.rikkahub.data.repository.FilesRepository
 import me.rerere.rikkahub.utils.exportImage
 import me.rerere.rikkahub.utils.exportImageFile
@@ -32,7 +33,8 @@ class FilesManager(
     private val appScope: CoroutineScope,
     private val filesRoot: File = context.filesDir,
 ) {
-    private val managedRoot = ManagedFileRoot(filesRoot)
+    private val isGuestRoot = filesRoot == context.filesDir
+    private val managedRoot = ManagedFileRoot(filesRoot, ACCOUNT_FILES_DIRECTORY.takeIf { isGuestRoot })
     companion object {
         private const val TAG = "FilesManager"
     }
@@ -101,8 +103,17 @@ class FilesManager(
 
     suspend fun getByRelativePath(relativePath: String): ManagedFileEntity? = repository.getByPath(relativePath)
 
-    fun getFile(entity: ManagedFileEntity): File =
-        managedRoot.relative(entity.relativePath)
+    fun getFile(entity: ManagedFileEntity): File = resolveFile(entity.relativePath)
+
+    internal fun resolveFile(relativePath: String): File = managedRoot.relative(relativePath)
+
+    internal fun toolOutputDirectory(): File = managedRoot.folder(FileFolders.TOOL_OUTPUTS)
+
+    internal fun ocrCacheFile(): File = if (isGuestRoot) {
+        File(context.cacheDir, "ocr_cache.json")
+    } else {
+        resolveFile("ocr_cache.json")
+    }
 
     fun createChatFilesByContents(uris: List<Uri>): List<Uri> {
         val newUris = mutableListOf<Uri>()
@@ -213,8 +224,13 @@ class FilesManager(
             val file = uri.toFile()
             // A draft or imported conversation can contain arbitrary file URLs.
             val relativePath = getRelativePathInFilesDir(file) ?: return@forEach
+            val ownedFile = try {
+                resolveFile(relativePath)
+            } catch (_: IllegalArgumentException) {
+                return@forEach
+            }
             relativePaths.add(relativePath)
-            if (file.exists()) file.delete()
+            if (ownedFile.exists()) ownedFile.delete()
         }
         if (relativePaths.isNotEmpty()) {
             appScope.launch(Dispatchers.IO) {

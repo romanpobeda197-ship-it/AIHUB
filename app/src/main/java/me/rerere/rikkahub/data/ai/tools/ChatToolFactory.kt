@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.ai.tools
 
-import android.content.Context
 import android.util.Log
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.Tool
@@ -11,7 +10,6 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.kaithub.createKaitHubImageTool
 import me.rerere.rikkahub.data.kaithub.saveKaitHubChatImage
@@ -23,7 +21,6 @@ import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.data.skills.SkillManager
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.workspace.WorkspaceShellStatus
-import java.io.File
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatToolFactory"
@@ -42,7 +39,6 @@ class InvalidMcpServerNamesException(val names: List<String>) :
 
 /** Creates the complete tool set for one generation run, including approval resumption. */
 class ChatToolFactory(
-    private val context: Context,
     private val memoryRepository: MemoryRepository,
     private val conversationRepository: ConversationRepository,
     private val localTools: LocalTools,
@@ -133,8 +129,7 @@ class ChatToolFactory(
         val fileName = "${Uuid.random()}.txt"
         Log.i(TAG, "truncateOutput: saving $totalChars chars to $fileName")
         val fullText = textParts.joinToString("\n") { it.text }
-        val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS).apply { mkdirs() }
-        File(outputDir, fileName).writeText(fullText)
+        filesManager.toolOutputDirectory().apply { mkdirs() }.resolve(fileName).writeText(fullText)
 
         return listOf(
             UIMessagePart.Text(
@@ -164,6 +159,13 @@ class ChatToolFactory(
             )
             return emptyList()
         }
-        return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager)
+        return createWorkspaceTools(
+            workspaceId = workspaceId,
+            workspaceRepository = workspaceRepository,
+            filesManager = filesManager,
+            cwd = cwd,
+            conversationId = conversationId,
+            backgroundShellManager = backgroundShellManager,
+        )
     }
 }

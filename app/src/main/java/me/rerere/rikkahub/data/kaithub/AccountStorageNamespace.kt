@@ -3,10 +3,12 @@ package me.rerere.rikkahub.data.kaithub
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** Stable, opaque names for a future per-account database and file root. */
+internal const val ACCOUNT_FILES_DIRECTORY = "kaithub"
+
+/** Stable, opaque names for a per-account database and file root. */
 internal class AccountStorageNamespace private constructor(private val digest: String?) {
     val databaseName: String get() = digest?.let { "kaithub_$it.db" } ?: "rikka_hub"
-    val filesDirectoryName: String? get() = digest?.let { "kaithub/$it" }
+    val filesDirectoryName: String? get() = digest?.let { "$ACCOUNT_FILES_DIRECTORY/$it" }
     val settingsStoreName: String get() = digest?.let { "kaithub_${it}_settings" } ?: "settings"
 
     companion object {
