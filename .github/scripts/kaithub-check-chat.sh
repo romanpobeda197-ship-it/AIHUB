@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-package=me.rerere.rikkahub.debug
+package=pro.nrtstudio.kaithub.preview
 activity="$package/me.rerere.rikkahub.RouteActivity"
 
 # The same Compose resource ID is used by the existing Android baseline profile.

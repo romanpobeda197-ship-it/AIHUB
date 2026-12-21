@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.di
 
+import android.content.Context
+import com.google.firebase.FirebaseApp
 import me.rerere.rikkahub.ui.pages.assistant.AssistantVM
 import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantDetailVM
 import me.rerere.rikkahub.ui.pages.backup.BackupVM
@@ -38,7 +40,7 @@ internal fun viewModelModule(forAccount: Boolean = false) = module {
             settingsStore = get(),
             chatService = get(),
             updateChecker = get(),
-            analytics = get(),
+            analytics = if (FirebaseApp.getApps(get<Context>()).isNotEmpty()) get() else null,
             filesManager = get(),
             favoriteRepository = get(),
             backgroundShellManager = get(),

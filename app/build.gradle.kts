@@ -9,9 +9,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
-    alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
     alias(libs.plugins.baselineprofile)
+}
+
+val standalonePreview = providers.gradleProperty("kaithubStandalonePreview").orNull == "true"
+if (!standalonePreview) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -23,7 +29,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.rerere.rikkahub"
+        applicationId = if (standalonePreview) "pro.nrtstudio.kaithub" else "me.rerere.rikkahub"
+        manifestPlaceholders["launcherLabel"] = if (standalonePreview) "KaitHUB Preview" else "@string/app_name"
         minSdk = 26
         targetSdk = 37
         versionCode = 201
@@ -83,7 +90,7 @@ android {
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (standalonePreview) ".preview" else ".debug"
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
         }

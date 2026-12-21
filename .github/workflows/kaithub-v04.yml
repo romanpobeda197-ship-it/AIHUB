@@ -14,24 +14,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare own Firebase debug configuration
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        shell: python
-        run: |
-          import json, os
-          from pathlib import Path
-          raw = os.environ.get('GOOGLE_SERVICES_JSON', '')
-          if not raw:
-              raise SystemExit('Set GOOGLE_SERVICES_JSON for your own Firebase debug app before building.')
-          try:
-              data = json.loads(raw)
-              packages = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in data.get('client', [])]
-          except (ValueError, AttributeError, TypeError):
-              raise SystemExit('Invalid GOOGLE_SERVICES_JSON; content omitted.')
-          if 'me.rerere.rikkahub.debug' not in packages:
-              raise SystemExit('Firebase configuration must include me.rerere.rikkahub.debug.')
-          Path('app/google-services.json').write_text(raw)
       - uses: actions/setup-java@v4
         with:
           distribution: jetbrains
@@ -67,14 +49,23 @@ jobs:
             'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
             > build-evidence/plugin-download.txt 2>&1 || true
           cat build-evidence/plugin-download.txt
-          ./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
-          find app/build/outputs/apk/github/debug -name '*.apk' -print0 | sort -z | xargs -0 -r sha256sum > build-evidence/apk-sha256.txt
-          test -s build-evidence/apk-sha256.txt
-      - name: Upload debug APK
+          ./gradlew -PkaithubStandalonePreview=true :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          apk=$(find app/build/outputs/apk/github/debug -name '*universal*.apk' -print -quit)
+          test -n "$apk"
+          build_tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          build_tools=${build_tools%/*}
+          "$build_tools/aapt" dump badging "$apk" > build-evidence/apk-badging.txt
+          grep -q "^package: name='pro.nrtstudio.kaithub.preview'" build-evidence/apk-badging.txt
+          grep -q "native-code:.*'arm64-v8a'" build-evidence/apk-badging.txt
+          "$build_tools/apksigner" verify --print-certs "$apk" > build-evidence/apk-signing.txt
+          mkdir -p preview-apk
+          cp "$apk" preview-apk/KaitHUB-Preview.apk
+          sha256sum preview-apk/KaitHUB-Preview.apk > build-evidence/apk-sha256.txt
+      - name: Upload standalone preview APK
         uses: actions/upload-artifact@v4
         with:
-          name: kaithub-v04-debug
-          path: app/build/outputs/apk/github/debug/*.apk
+          name: kaithub-v04-preview
+          path: preview-apk/KaitHUB-Preview.apk
           if-no-files-found: error
       - name: Upload build evidence
         if: always()
@@ -84,7 +75,7 @@ jobs:
           path: build-evidence/
           if-no-files-found: ignore
   startup:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[install-check]')
     needs: baseline
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -92,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: kaithub-v04-debug
+          name: kaithub-v04-preview
           path: release-apk
       - name: Enable KVM for Android emulator
         run: |
@@ -106,7 +97,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
           disable-animations: true
-          script: bash .github/scripts/kaithub-check-chat.sh release-apk/*universal*.apk
+          script: bash .github/scripts/kaithub-check-chat.sh release-apk/KaitHUB-Preview.apk
   preview:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[preview]')
     needs: baseline
@@ -117,16 +108,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: kaithub-v04-debug
+          name: kaithub-v04-preview
           path: release-apk
       - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=$(find release-apk -name '*universal*.apk' -print -quit)
-          test -n "$apk"
-          cp "$apk" release-apk/KaitHUB-0.4.0-preview.3-universal.apk
+          cp release-apk/KaitHUB-Preview.apk release-apk/KaitHUB-0.4.0-preview.3-universal.apk
           gh release create v0.4.0-preview.3 release-apk/KaitHUB-0.4.0-preview.3-universal.apk \
             --target "$GITHUB_SHA" --prerelease \
             --title 'KaitHUB 0.4.0 Preview 3' \
