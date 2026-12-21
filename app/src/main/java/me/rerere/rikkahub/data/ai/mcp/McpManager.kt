@@ -16,7 +16,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -68,7 +67,10 @@ class McpManager(
     suspend fun shutdown() = withContext(NonCancellable) {
         shutdownMutex.withLock {
             if (closed) return@withLock
-            managerJob.cancelAndJoin()
+            managerJob.cancel()
+            // Cancel SSE and in-flight requests before joining workers that own them.
+            okHttpClient.dispatcher.cancelAll()
+            managerJob.join()
             sessionRegistry.shutdown()
             httpClient.close()
             okHttpClient.dispatcher.cancelAll()

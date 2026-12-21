@@ -6,6 +6,8 @@ import uuid
 from datetime import datetime, timezone
 
 DB = "/data/memory-v020-test.db"
+SESSION_MCP_PREFIX = "mcp_"
+SESSION_MCP_TTL = 300
 
 def token_hash(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -27,14 +29,66 @@ def issue_token(db, user_id, ttl=2592000, scope="account"):
 
     token = secrets.token_hex(32)
     now = int(time.time())
+    _insert_token(db, user_id, token, now, now + ttl, scope)
+    return token
 
+
+def _insert_token(db, user_id, token, now, expires_at, scope):
     db.execute("""
         INSERT INTO auth_tokens
         (user_id, token_hash, created_at, expires_at, scope)
         VALUES (?, ?, ?, ?, ?)
-    """, (user_id, token_hash(token), now, now + ttl, scope))
+    """, (user_id, token_hash(token), now, expires_at, scope))
 
-    return token
+
+def init_session_mcp_schema(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS session_mcp_tokens (
+            account_hash TEXT PRIMARY KEY NOT NULL
+                REFERENCES auth_tokens(token_hash) ON DELETE CASCADE,
+            mcp_hash TEXT UNIQUE NOT NULL
+                REFERENCES auth_tokens(token_hash) ON DELETE CASCADE
+        )
+    """)
+
+
+def issue_session_mcp_token(db, account_token):
+    """Issue one short-lived MCP credential. The caller owns a write transaction."""
+    user = authenticate(db, account_token)
+    if user is None or user["scope"] != "account":
+        raise PermissionError("Account session required")
+    now = int(time.time())
+    account_hash = token_hash(account_token)
+    (account_expiry,) = db.execute(
+        "SELECT expires_at FROM auth_tokens WHERE token_hash = ?",
+        (account_hash,),
+    ).fetchone()
+    expires_at = now + SESSION_MCP_TTL
+    if account_expiry is not None:
+        expires_at = min(expires_at, account_expiry)
+    if expires_at <= now:
+        raise PermissionError("Account session expired")
+
+    _remove_session_mcp_token(db, account_hash)
+
+    token = SESSION_MCP_PREFIX + secrets.token_hex(32)
+    _insert_token(db, user["user_id"], token, now, expires_at, "mcp")
+    db.execute("""
+        INSERT INTO session_mcp_tokens(account_hash, mcp_hash)
+        VALUES (?, ?)
+    """, (account_hash, token_hash(token)))
+    return {"access_token": token, "expires_at": expires_at, "scope": "mcp"}
+
+
+def _remove_session_mcp_token(db, account_hash):
+    db.execute("""
+        DELETE FROM auth_tokens
+        WHERE scope = 'mcp'
+        AND token_hash = (
+            SELECT mcp_hash FROM session_mcp_tokens WHERE account_hash = ?
+        )
+    """, (account_hash,))
+    db.execute("DELETE FROM session_mcp_tokens WHERE account_hash = ?", (account_hash,))
 
 def authenticate(db, token):
     if not isinstance(token, str):
@@ -43,6 +97,8 @@ def authenticate(db, token):
     if not token or len(token) > 512:
         return None
 
+    hashed = token_hash(token)
+    now = int(time.time())
     row = db.execute("""
         SELECT u.id, u.username, u.role, t.scope
         FROM auth_tokens AS t
@@ -51,10 +107,22 @@ def authenticate(db, token):
         AND t.revoked_at IS NULL
         AND (t.expires_at IS NULL OR t.expires_at > ?)
         AND u.status = 'active'
-    """, (token_hash(token), int(time.time()))).fetchone()
+    """, (hashed, now)).fetchone()
 
     if not row:
         return None
+
+    if token.startswith(SESSION_MCP_PREFIX):
+        if row[3] != "mcp" or db.execute("""
+            SELECT 1 FROM session_mcp_tokens AS links
+            JOIN auth_tokens AS parent ON parent.token_hash = links.account_hash
+            WHERE links.mcp_hash = ?
+            AND parent.user_id = ?
+            AND parent.scope = 'account'
+            AND parent.revoked_at IS NULL
+            AND (parent.expires_at IS NULL OR parent.expires_at > ?)
+        """, (hashed, row[0], now)).fetchone() is None:
+            return None
 
     return {
         "user_id": row[0],
@@ -77,6 +145,11 @@ def revoke_token(db, user_id, token):
     ))
 
     return result.rowcount == 1
+
+
+def revoke_account_session(db, user_id, token):
+    if revoke_token(db, user_id, token):
+        _remove_session_mcp_token(db, token_hash(token))
 
 def selftest():
     db = sqlite3.connect(

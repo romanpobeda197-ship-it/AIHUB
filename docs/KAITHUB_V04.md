@@ -55,14 +55,18 @@ user identity comes from the token. Do not copy the account token to user-editab
 exportable MCP settings. The Android session requires an explicit expiry; this must
 come from the future login response, not an assumed 30-day lifetime.
 
-## Proposed API — NOT present or called by this implementation
+## Account API for v0.4
 
 | Method/path | Request | Result |
 |---|---|---|
-| POST `/api/v1/auth/phone/start` | `phone` (E.164) | `challenge_id`, `expires_at`, `retry_after` |
-| POST `/api/v1/auth/phone/verify` | `challenge_id`, `code` | `access_token`, `expires_at`, `token_type=Bearer` |
+| POST `/api/v1/auth/phone/start` (planned) | `phone` (E.164) | `challenge_id`, `expires_at`, `retry_after` |
+| POST `/api/v1/auth/phone/verify` (planned) | `challenge_id`, `code` | `access_token`, `expires_at`, `token_type=Bearer` |
 | POST `/api/v1/auth/logout` | account Bearer | revoke current session and its MCP child tokens, 204 |
 | POST `/api/v1/auth/mcp-token` | account Bearer | short-lived `access_token`, `expires_at`, `scope=mcp` |
+
+Logout and MCP credential issuance are in the Core source. A production rollout
+must deploy the Core changes before the client uses the new endpoint. Android
+still needs to bind the delegated credential to the active chat runtime.
 
 Times are Unix seconds. Error codes should distinguish invalid/expired code (400),
 invalid session (401), denied account (403), throttling (429 with Retry-After) and

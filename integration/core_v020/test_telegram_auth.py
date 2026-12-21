@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import sqlite3
 import sys
@@ -100,6 +101,14 @@ class TelegramAuthTest(unittest.TestCase):
             "nonce": nonce, "iat": now, "exp": now + 120,
         }, self.private, algorithm="RS256")
 
+    def core(self):
+        source = Path(__file__).parent / "app" / "server_v020.py"
+        spec = importlib.util.spec_from_file_location("core_under_test", source)
+        server = importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ, {"AIHUB_DB": self.path}):
+            spec.loader.exec_module(server)
+        return server
+
     def test_confirm_then_redeem_once(self):
         login, params = self.begin()
         poll = {"poll_token": login["poll_token"]}
@@ -125,8 +134,7 @@ class TelegramAuthTest(unittest.TestCase):
             json={"poll_token": login["poll_token"]}).status_code, 202)
 
     def test_logout_revokes_only_the_current_account_token(self):
-        with patch.dict(os.environ, {"AIHUB_DB": self.path}):
-            import server_v020
+        server = self.core()
 
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO users VALUES ('u', 'user', 'user', 'active', 'test')")
@@ -136,9 +144,7 @@ class TelegramAuthTest(unittest.TestCase):
 
         logout = "/api/v1/auth/logout"
         headers = {"Authorization": f"Bearer {token}"}
-        with patch.object(server_v020, "DB", self.path), TestClient(
-            server_v020.app, base_url="http://127.0.0.1"
-        ) as client:
+        with TestClient(server.app, base_url="http://127.0.0.1:8090") as client:
             self.assertEqual(client.post(logout).status_code, 401)
             self.assertEqual(client.post(logout, headers={"Authorization": f"Bearer {mcp_token}"}).status_code, 403)
             revoked = client.post(logout, headers=headers)
@@ -150,6 +156,76 @@ class TelegramAuthTest(unittest.TestCase):
         with closing(self.connect()) as db:
             self.assertIsNotNone(auth.authenticate(db, other_session))
             self.assertIsNotNone(auth.authenticate(db, mcp_token))
+
+    def test_scoped_mcp_tokens_keep_accounts_separate_and_rotate(self):
+        server = self.core()
+
+        with closing(self.connect()) as db, db:
+            server.registry.init_schema(db)
+            server.usage.init_schema(db)
+            db.execute("""
+                CREATE TABLE memory (
+                    id INTEGER PRIMARY KEY, user_id TEXT NOT NULL,
+                    category TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL
+                )
+            """)
+            for user in ("a", "b"):
+                db.execute("INSERT INTO users VALUES (?, ?, 'user', 'active', 'test')", (user, user))
+            account_a = auth.issue_token(db, "a", ttl=60)
+            account_b = auth.issue_token(db, "b")
+            account_a_other = auth.issue_token(db, "a")
+            (expiry_a,) = db.execute("SELECT expires_at FROM auth_tokens WHERE token_hash = ?",
+                                     (auth.token_hash(account_a),)).fetchone()
+
+        def bearer(token):
+            return {"Authorization": f"Bearer {token}"}
+
+        route = "/api/v1/auth/mcp-token"
+        with TestClient(server.app, base_url="http://127.0.0.1:8090") as client:
+            def mint(account):
+                result = client.post(route, headers=bearer(account))
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.headers["Cache-Control"], "no-store")
+                self.assertEqual(result.json()["scope"], "mcp")
+                return result.json()
+
+            def call(token, name, arguments):
+                return client.post("/mcp", headers={
+                    **bearer(token), "Accept": "application/json, text/event-stream",
+                }, json={
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                })
+
+            self.assertEqual(client.post(route).status_code, 401)
+            first = mint(account_a)
+            self.assertEqual(first["expires_at"], expiry_a)
+            token_a = mint(account_a)["access_token"]
+            token_b = mint(account_b)["access_token"]
+            token_a_other = mint(account_a_other)["access_token"]
+            self.assertEqual(call(first["access_token"], "ping", {}).status_code, 401)
+            self.assertEqual(client.get("/api/v1/me", headers=bearer(token_a)).status_code, 403)
+            self.assertEqual(client.post(route, headers=bearer(token_a)).status_code, 403)
+
+            saved = call(token_a, "memory_save", {"content": "account A private memory"})
+            self.assertEqual(saved.status_code, 200)
+            self.assertFalse(saved.json()["result"].get("isError", False))
+            found = call(token_a, "memory_search", {}).json()["result"]
+            other = call(token_b, "memory_search", {}).json()["result"]
+            self.assertIn("account A private memory", str(found))
+            self.assertFalse(other.get("isError", False))
+            self.assertNotIn("account A private memory", str(other))
+
+            self.assertEqual(client.post("/api/v1/auth/logout", headers=bearer(account_a)).status_code, 204)
+            self.assertEqual(call(token_a, "ping", {}).status_code, 401)
+            self.assertEqual(call(token_a_other, "ping", {}).status_code, 200)
+            self.assertEqual(call(token_b, "ping", {}).status_code, 200)
+
+            # A change in the parent session outside the logout route takes effect immediately.
+            with closing(self.connect()) as db, db:
+                db.execute("UPDATE auth_tokens SET expires_at = 0 WHERE token_hash = ?",
+                           (auth.token_hash(account_b),))
+            self.assertEqual(call(token_b, "ping", {}).status_code, 401)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,18 @@ def response(data, status=200):
 
 
 def install_routes(mcp, connect, get_token):
+    with closing(connect()) as db, db:
+        auth.init_session_mcp_schema(db)
+
+    @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
+    async def mcp_token(request):
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                token = auth.issue_session_mcp_token(db, get_token())
+            except PermissionError:
+                return response({"error": "Account session required"}, 401)
+        return response(token)
 
     @mcp.custom_route("/api/v1/auth/logout", methods=["POST"])
     async def logout(request):
@@ -30,7 +42,7 @@ def install_routes(mcp, connect, get_token):
                 return response({"error": "Unauthorized"}, 401)
             if user["scope"] != "account":
                 return response({"error": "Forbidden"}, 403)
-            auth.revoke_token(db, user["user_id"], token)
+            auth.revoke_account_session(db, user["user_id"], token)
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     @mcp.custom_route("/api/v1/me", methods=["GET"])

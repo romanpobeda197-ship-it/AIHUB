@@ -34,8 +34,16 @@ Before enabling on the server:
    the browser. The app validates `GET /api/v1/me` before saving the session.
 6. Confirm that `POST /api/v1/auth/logout` returns 204 with the current account
    bearer token, then verify the same token gets 401 from `GET /api/v1/me`.
-   Other sessions remain valid. The logout route needs the updated
-   `app/admin_api.py` on Core and requires no schema migration.
+   The logout route also revokes the session's delegated MCP token.
+   Other sessions remain valid.
+7. With the updated `app/auth.py` and `app/admin_api.py`, Core creates the
+   `session_mcp_tokens` table on startup. Call `POST /api/v1/auth/mcp-token`
+   with an account bearer token to obtain `access_token`, `expires_at`,
+   and `scope: "mcp"`. Use the new token only for `/mcp`. It lasts up to
+   five minutes, and reissuing it invalidates the previous token from that
+   account session. Verify that a different account cannot read its memory.
+   Android still needs to connect this credential to the account-specific
+   chat runtime.
 
 Run the local tests without a live Telegram secret or server:
 
