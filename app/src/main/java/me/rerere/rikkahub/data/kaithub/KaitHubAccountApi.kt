@@ -43,6 +43,8 @@ fun interface KaitHubProfileApi {
 }
 
 internal const val KAIT_HUB_CORE_ORIGIN = "https://aihub.nrtstudio.pro:9443"
+internal const val KAIT_HUB_TELEGRAM_RETURN_SCHEME = "pro.nrtstudio.kaithub.auth"
+internal const val KAIT_HUB_TELEGRAM_RETURN_URI = "$KAIT_HUB_TELEGRAM_RETURN_SCHEME://telegram/complete"
 
 @Serializable
 internal class TelegramLoginAttempt(
@@ -91,6 +93,7 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         val request = Request.Builder()
             .url(core.newBuilder().addPathSegments("api/v1/auth/telegram/start").build())
             .header("Accept", "application/json")
+            .header("X-KaitHUB-Return", "android")
             .post("".toRequestBody())
             .build()
         client.newCall(request).execute().use { response ->

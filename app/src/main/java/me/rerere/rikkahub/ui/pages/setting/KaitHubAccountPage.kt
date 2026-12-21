@@ -1,7 +1,8 @@
 package me.rerere.rikkahub.ui.pages.setting
 
 import android.content.ActivityNotFoundException
-import androidx.browser.customtabs.CustomTabsIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.kaithub.KAIT_HUB_TELEGRAM_RETURN_SCHEME
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -34,14 +35,18 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val accountProfile = profile
-    val context = LocalContext.current
 
-    LaunchedEffect(vm, context) {
+    val browserLauncher = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
+        // The tab result only returns the UI. Core verifies the account through polling.
+    }
+    LaunchedEffect(vm, browserLauncher) {
         vm.browserRequests.collect { url ->
             if (vm.state.value.waitingForTelegram) {
                 try {
                     // The shared URL opener logs the full URL. Keep OIDC parameters out of logs.
-                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toString().toUri())
+                    AuthTabIntent.Builder().build().launch(
+                        browserLauncher, url.toString().toUri(), KAIT_HUB_TELEGRAM_RETURN_SCHEME,
+                    )
                 } catch (_: ActivityNotFoundException) {
                     vm.cancelLogin(browserUnavailable = true)
                 } catch (_: SecurityException) {

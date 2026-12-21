@@ -27,6 +27,10 @@ adb shell input keyevent KEYCODE_HOME
 # Allow ProcessLifecycleOwner to dispatch ON_STOP before checking the process.
 sleep 3
 test "$(adb shell pidof "$package" | tr -d '\r')" = "$pid"
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
+  -d 'pro.nrtstudio.kaithub.auth://telegram/complete' -p "$package"
+wait_for_chat
+test "$(adb shell pidof "$package" | tr -d '\r')" = "$pid"
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$activity"
 wait_for_chat
 test "$(adb shell pidof "$package" | tr -d '\r')" = "$pid"

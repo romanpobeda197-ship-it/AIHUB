@@ -31,6 +31,7 @@ CALLBACK = "/api/v1/auth/telegram/callback"
 EXCHANGE = "/api/v1/auth/telegram/exchange"
 TTL = 300
 MAX_JWKS_BYTES = 128 * 1024
+ANDROID_RETURN_URI = "pro.nrtstudio.kaithub.auth://telegram/complete"
 
 
 class _TelegramJwkClient(jwt.PyJWKClient):
@@ -129,6 +130,7 @@ def _exchange_code(code, verifier, client_id, client_secret, redirect_uri):
 def install_routes(mcp, connect):
     """Install routes before the FastMCP ASGI application is created."""
     with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""
             CREATE TABLE IF NOT EXISTS telegram_login_attempts (
                 state TEXT PRIMARY KEY,
@@ -137,9 +139,13 @@ def install_routes(mcp, connect):
                 nonce TEXT NOT NULL,
                 expires_at INTEGER NOT NULL,
                 claimed INTEGER NOT NULL DEFAULT 0,
-                telegram_subject TEXT
+                telegram_subject TEXT,
+                return_to_android INTEGER NOT NULL DEFAULT 0
             )
         """)
+        if not any(row[1] == "return_to_android" for row in
+                   db.execute("PRAGMA table_info(telegram_login_attempts)")):
+            db.execute("ALTER TABLE telegram_login_attempts ADD COLUMN return_to_android INTEGER NOT NULL DEFAULT 0")
     jwks = _TelegramJwkClient(
         TELEGRAM_JWKS, headers={"Accept-Encoding": "gzip, identity"}, timeout=5,
     )
@@ -150,6 +156,7 @@ def install_routes(mcp, connect):
         if config is None:
             return _json({"error": "Telegram login unavailable"}, 503)
         client_id, _, origin = config
+        return_to_android = request.headers.get("X-KaitHUB-Return") == "android"
         state = secrets.token_urlsafe(32)
         poll_secret = secrets.token_urlsafe(32)
         nonce = secrets.token_urlsafe(32)
@@ -166,9 +173,9 @@ def install_routes(mcp, connect):
             if outstanding >= 1000:
                 return _json({"error": "Too many login attempts"}, 429)
             db.execute("""INSERT INTO telegram_login_attempts
-                (state, poll_hash, verifier, nonce, expires_at)
-                VALUES (?, ?, ?, ?, ?)""",
-                (state, _digest(poll_secret), verifier, nonce, now + TTL))
+                (state, poll_hash, verifier, nonce, expires_at, return_to_android)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                (state, _digest(poll_secret), verifier, nonce, now + TTL, return_to_android))
 
         redirect_uri = origin + CALLBACK
         query = urllib.parse.urlencode({
@@ -194,7 +201,7 @@ def install_routes(mcp, connect):
         now = int(time.time())
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("""SELECT verifier, nonce FROM telegram_login_attempts
+            row = db.execute("""SELECT verifier, nonce, return_to_android FROM telegram_login_attempts
                 WHERE state = ? AND expires_at > ? AND claimed = 0""", (state, now)).fetchone()
             if row is None:
                 return _json({"error": "Expired login attempt"}, 410)
@@ -226,11 +233,26 @@ def install_routes(mcp, connect):
                 AND expires_at > ?""", (subject, state, int(time.time()))).rowcount
         if not updated:
             return _json({"error": "Expired login attempt"}, 410)
-        return HTMLResponse(
-            "<!doctype html><meta charset=utf-8><title>KaitHUB</title>"
-            "<p>Вход подтверждён. Вернитесь в KaitHUB.</p>",
-            headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'"},
+        page = (
+            '<!doctype html><html lang="ru"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            "<title>KaitHUB</title><p>Вход подтверждён. Вернитесь в KaitHUB.</p>"
         )
+        policy = "default-src 'none'"
+        if row[2]:
+            # The fixed return link carries no account or OAuth data.
+            script_nonce = secrets.token_urlsafe(16)
+            page += (
+                f'<p><a href="{ANDROID_RETURN_URI}">Открыть KaitHUB</a></p>'
+                f'<script nonce="{script_nonce}">'
+                f"window.location.replace({json.dumps(ANDROID_RETURN_URI)});</script>"
+            )
+            policy += f"; script-src 'nonce-{script_nonce}'"
+        return HTMLResponse(page, headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": policy,
+            "Referrer-Policy": "no-referrer",
+        })
 
     @mcp.custom_route(EXCHANGE, methods=["POST"])
     async def exchange(request):

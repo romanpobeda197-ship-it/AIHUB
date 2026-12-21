@@ -107,6 +107,20 @@
         android:resource="@xml/shortcuts" />
     </activity>
     <activity
+      android:name=".ui.activity.KaitHubTelegramReturnActivity"
+      android:exported="true"
+      android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data
+          android:scheme="pro.nrtstudio.kaithub.auth"
+          android:host="telegram"
+          android:path="/complete" />
+      </intent-filter>
+    </activity>
+    <activity
       android:name=".ui.activity.ShortcutHandlerActivity"
       android:exported="true"
       android:theme="@android:style/Theme.Translucent.NoTitleBar">

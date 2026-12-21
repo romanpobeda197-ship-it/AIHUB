@@ -44,8 +44,10 @@ class KaitHubAccountApiTest {
             assertEquals("POST", request.method)
             assertNull(request.header("Authorization"))
             val (code, response) = when (request.url.encodedPath) {
-                "/api/v1/auth/telegram/start" ->
+                "/api/v1/auth/telegram/start" -> {
+                    assertEquals("android", request.header("X-KaitHUB-Return"))
                     200 to """{"authorization_url":"https://oauth.telegram.org/auth?state=sample","poll_token":"$pollToken","expires_at":300}"""
+                }
                 "/api/v1/auth/telegram/exchange" -> {
                     val buffer = Buffer()
                     checkNotNull(request.body).writeTo(buffer)

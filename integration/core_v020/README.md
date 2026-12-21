@@ -9,7 +9,10 @@ The new flow is `POST /api/v1/auth/telegram/start` (returns a browser URL and
 random poll token), `GET /api/v1/auth/telegram/callback` (Telegram code exchange,
 signed ID-token verification, one-time state and nonce), then
 `POST /api/v1/auth/telegram/exchange` with the poll token (pending or one account
-token). The browser URL and callback HTML contain no KaitHUB bearer token. A
+token). The browser URL and callback HTML contain no KaitHUB bearer token.
+When Android requests a return link, the confirmed callback tries to reopen
+KaitHUB and offers a button if the browser blocks it. The fixed return link
+contains no login data. A
 Telegram OIDC `sub` is used as the account identity; it may differ from the
 optional `profile.id` and may be longer than sixteen digits.
 

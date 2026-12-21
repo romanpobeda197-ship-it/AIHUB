@@ -131,8 +131,9 @@ class TelegramAuthTest(unittest.TestCase):
         self.client = TestClient(Starlette(routes=routes.routes))
         self.addCleanup(self.client.close)
 
-    def begin(self):
-        response = self.client.post(telegram_auth.START)
+    def begin(self, *, android=False):
+        headers = {"X-KaitHUB-Return": "android"} if android else {}
+        response = self.client.post(telegram_auth.START, headers=headers)
         self.assertEqual(response.status_code, 200)
         params = parse_qs(urlsplit(response.json()["authorization_url"]).query)
         self.assertEqual(params["redirect_uri"], ["https://aihub.nrtstudio.pro:9443" + telegram_auth.CALLBACK])
@@ -163,6 +164,7 @@ class TelegramAuthTest(unittest.TestCase):
             callback = self.client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"})
         self.assertEqual(callback.status_code, 200)
         self.assertNotIn("token", callback.text.lower())
+        self.assertNotIn(telegram_auth.ANDROID_RETURN_URI, callback.text)
         issued = self.client.post(telegram_auth.EXCHANGE, json=poll)
         self.assertEqual(issued.status_code, 200)
         with self.connect() as db:
@@ -170,6 +172,36 @@ class TelegramAuthTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT provider_id FROM user_identities").fetchone()[0], "1234123412341234123")
         self.assertEqual(self.client.post(telegram_auth.EXCHANGE, json=poll).status_code, 410)
         self.assertEqual(self.client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"}).status_code, 410)
+
+    def test_android_return_link_contains_no_credentials(self):
+        login, params = self.begin(android=True)
+        state = params["state"][0]
+        id_token = self.signed_token(params["nonce"][0])
+        with patch.object(telegram_auth, "_exchange_code", return_value=id_token):
+            callback = self.client.get(telegram_auth.CALLBACK, params={"state": state, "code": "test-code"})
+        self.assertEqual(callback.status_code, 200)
+        self.assertIn(f'href="{telegram_auth.ANDROID_RETURN_URI}"', callback.text)
+        self.assertIn("window.location.replace", callback.text)
+        self.assertIn("script-src 'nonce-", callback.headers["content-security-policy"])
+        self.assertEqual(callback.headers["referrer-policy"], "no-referrer")
+        for value in (state, "test-code", id_token, login["poll_token"]):
+            self.assertNotIn(value, callback.text)
+        issued = self.client.post(telegram_auth.EXCHANGE, json={"poll_token": login["poll_token"]})
+        self.assertEqual(issued.status_code, 200)
+        self.assertNotIn(issued.json()["token"], callback.text)
+
+    def test_startup_upgrades_existing_login_attempts(self):
+        with closing(self.connect()) as db, db:
+            db.execute("ALTER TABLE telegram_login_attempts DROP COLUMN return_to_android")
+            db.execute("""INSERT INTO telegram_login_attempts
+                (state, poll_hash, verifier, nonce, expires_at) VALUES ('old', 'old', 'old', 'old', ?)""",
+                (int(time.time()) + 300,))
+        telegram_auth.install_routes(_Routes(), self.connect)
+        telegram_auth.install_routes(_Routes(), self.connect)
+        with closing(self.connect()) as db:
+            self.assertEqual(db.execute(
+                "SELECT return_to_android FROM telegram_login_attempts WHERE state = 'old'"
+            ).fetchone(), (0,))
 
     def test_verified_telegram_login_can_open_profile_on_new_core_database(self):
         server = self.core()
@@ -192,10 +224,11 @@ class TelegramAuthTest(unittest.TestCase):
             self.assertEqual(body["usage"]["remaining"], server.usage.DEFAULT_DAILY_LIMIT)
 
     def test_wrong_nonce_never_grants_account_token(self):
-        login, params = self.begin()
+        login, params = self.begin(android=True)
         with patch.object(telegram_auth, "_exchange_code", return_value=self.signed_token("x" * 32)):
-            self.assertEqual(self.client.get(telegram_auth.CALLBACK,
-                params={"state": params["state"][0], "code": "test"}).status_code, 401)
+            callback = self.client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"})
+        self.assertEqual(callback.status_code, 401)
+        self.assertNotIn(telegram_auth.ANDROID_RETURN_URI, callback.text)
         self.assertEqual(self.client.post(telegram_auth.EXCHANGE,
             json={"poll_token": login["poll_token"]}).status_code, 202)
 
