@@ -6,11 +6,13 @@
   <string name="kaithub_account_tool_calls">Вызовы инструментов за день</string>
   <string name="kaithub_account_remaining">Осталось %1$d из %2$d</string>
   <string name="kaithub_account_logout">Выйти на этом устройстве</string>
+  <string name="kaithub_account_sign_out">Выйти из аккаунта</string>
   <string name="kaithub_account_retry">Повторить</string>
   <string name="kaithub_account_error_restore">Не удалось загрузить профиль. Проверьте соединение и повторите попытку.</string>
   <string name="kaithub_account_error_login">Не удалось войти через Telegram. Проверьте соединение и повторите попытку.</string>
   <string name="kaithub_account_error_browser">Не удалось открыть браузер для входа через Telegram.</string>
   <string name="kaithub_account_error_logout">Не удалось удалить сессию с устройства. Повторите попытку.</string>
+  <string name="kaithub_account_error_logout_server">Не удалось завершить выход. Повторите попытку или удалите сессию только с этого устройства.</string>
   <string name="kaithub_account_error_denied">Этот аккаунт KaitHUB недоступен.</string>
   <string name="kaithub_account_error_expired">Время подтверждения истекло. Начните вход заново.</string>
   <string name="kaithub_account_error_rate_limit">Слишком много попыток входа. Попробуйте позже.</string>

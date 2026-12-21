@@ -1,8 +1,7 @@
 # KaitHUB Telegram sign-in for AIHUB Core v0.2
 
 This directory contains a Core v0.2 source snapshot from the supplied November
-archive, with the Telegram OIDC integration in `app/`. **It is not deployed** to
-the VPS, and the Android app has no sign-in screen yet. Compare the source in
+archive, with the Telegram OIDC integration in `app/`. Compare the source in
 `app/` with the current `/opt/aihub/v020-release/app/` before replacing live
 files. Never copy the archived database, owner MCP token or local secrets.
 
@@ -31,12 +30,12 @@ Before enabling on the server:
    `/mcp`, so `/api/v1/*` must be proxied to Core as well. The new
    `telegram_login_attempts` table is created on startup. Confirm that existing
    `/api/v1/me`, `/mcp` and admin policies still reject unauthenticated calls.
-5. Connect Android to `start`, open its `authorization_url` in the external
-   browser, and poll `exchange` until complete or expired. After receiving the
-   account token, validate `GET /api/v1/me` before activating the account graph.
-
-Core still lacks server-side account logout and account graph integration in
-Android. No claim is made that this change enables a live login today.
+5. In Android, open Settings → KaitHUB account and confirm Telegram sign-in in
+   the browser. The app validates `GET /api/v1/me` before saving the session.
+6. Confirm that `POST /api/v1/auth/logout` returns 204 with the current account
+   bearer token, then verify the same token gets 401 from `GET /api/v1/me`.
+   Other sessions remain valid. The logout route needs the updated
+   `app/admin_api.py` on Core and requires no schema migration.
 
 Run the local tests without a live Telegram secret or server:
 

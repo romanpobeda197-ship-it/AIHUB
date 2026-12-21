@@ -71,7 +71,12 @@ internal class KaitHubAccountVM(
         }
     }
 
-    fun signOut() = runOperation(R.string.kaithub_account_error_logout) {
+    fun signOut() = runOperation(R.string.kaithub_account_error_logout_server) {
+        sessions.signOut(api::revokeSession)
+        mutableState.update { it.copy(restored = true) }
+    }
+
+    fun signOutLocally() = runOperation(R.string.kaithub_account_error_logout) {
         sessions.clearLocalSession()
         mutableState.update { it.copy(restored = true) }
     }
@@ -92,11 +97,15 @@ internal class KaitHubAccountVM(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                val message = when ((error as? KaitHubHttpException)?.status) {
-                    403 -> R.string.kaithub_account_error_denied
-                    410 -> R.string.kaithub_account_error_expired
-                    429 -> R.string.kaithub_account_error_rate_limit
-                    else -> failure
+                val message = if (failure == R.string.kaithub_account_error_login) {
+                    when ((error as? KaitHubHttpException)?.status) {
+                        403 -> R.string.kaithub_account_error_denied
+                        410 -> R.string.kaithub_account_error_expired
+                        429 -> R.string.kaithub_account_error_rate_limit
+                        else -> failure
+                    }
+                } else {
+                    failure
                 }
                 mutableState.update { it.copy(error = message) }
             } finally {

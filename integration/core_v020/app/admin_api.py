@@ -2,8 +2,9 @@ import json
 import sqlite3
 from contextlib import closing
 
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
+import auth
 import tool_registry as registry
 import usage
 
@@ -17,6 +18,20 @@ def response(data, status=200):
 
 
 def install_routes(mcp, connect, get_token):
+
+    @mcp.custom_route("/api/v1/auth/logout", methods=["POST"])
+    async def logout(request):
+        token = get_token()
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                user = registry.require_account(db, token)
+            except PermissionError:
+                return response({"error": "Unauthorized"}, 401)
+            if user["scope"] != "account":
+                return response({"error": "Forbidden"}, 403)
+            auth.revoke_token(db, user["user_id"], token)
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     @mcp.custom_route("/api/v1/me", methods=["GET"])
     async def account_info(request):

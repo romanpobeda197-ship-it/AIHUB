@@ -136,6 +136,20 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         }
     }
 
+    internal suspend fun revokeSession(session: KaitHubSession) = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(session.server.newBuilder().addPathSegments("api/v1/auth/logout").build())
+            .header("Authorization", "Bearer ${session.token}")
+            .post("".toRequestBody())
+            .build()
+        client.newCall(request).execute().use { response ->
+            when (response.code) {
+                204, 401 -> Unit
+                else -> throw KaitHubHttpException(response.code)
+            }
+        }
+    }
+
     private inline fun <reified T> decode(response: Response): T {
         val source = response.body?.source() ?: throw IOException("Missing KaitHUB response")
         if (source.request(64 * 1024L + 1)) throw IOException("KaitHUB response too large")

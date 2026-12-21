@@ -6,11 +6,13 @@
   <string name="kaithub_account_tool_calls">Daily tool calls</string>
   <string name="kaithub_account_remaining">%1$d of %2$d remaining</string>
   <string name="kaithub_account_logout">Sign out on this device</string>
+  <string name="kaithub_account_sign_out">Sign out</string>
   <string name="kaithub_account_retry">Try again</string>
   <string name="kaithub_account_error_restore">Could not load your account. Check your connection and try again.</string>
   <string name="kaithub_account_error_login">Could not sign in with Telegram. Check your connection and try again.</string>
   <string name="kaithub_account_error_browser">Could not open a browser for Telegram sign-in.</string>
   <string name="kaithub_account_error_logout">Could not clear the session on this device. Try again.</string>
+  <string name="kaithub_account_error_logout_server">Could not complete sign-out. Retry or remove the session from this device only.</string>
   <string name="kaithub_account_error_denied">This KaitHUB account is unavailable.</string>
   <string name="kaithub_account_error_expired">The sign-in request expired. Start again.</string>
   <string name="kaithub_account_error_rate_limit">Too many sign-in requests. Try again later.</string>

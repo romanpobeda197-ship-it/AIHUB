@@ -79,6 +79,31 @@ class KaitHubAccountApiTest {
     }
 
     @Test
+    fun `logout accepts revocation or an already invalid session`() = runTest {
+        for (status in listOf(204, 401, 404)) {
+            val api = KaitHubAccountApi(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                assertEquals("https://core.example.com/api/v1/auth/logout", request.url.toString())
+                assertEquals("POST", request.method)
+                assertEquals("Bearer test-token", request.header("Authorization"))
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(status).message("Test").body("".toResponseBody()).build()
+            }.build())
+
+            if (status == 404) {
+                try {
+                    api.revokeSession(session)
+                    fail("Missing logout route must not count as revocation")
+                } catch (error: KaitHubHttpException) {
+                    assertEquals(404, error.status)
+                }
+            } else {
+                api.revokeSession(session)
+            }
+        }
+    }
+
+    @Test
     fun `error body never leaks into exception`() = runTest {
         try {
             api(401, "secret-server-data").profile(session)

@@ -91,18 +91,28 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                             )
                         }
                     }
-                    item {
-                        TextButton(onClick = vm::signOut) {
-                            Text(stringResource(R.string.kaithub_account_logout))
-                        }
-                    }
                 }
                 !state.restored -> item {
                     Button(onClick = vm::restore) { Text(stringResource(R.string.kaithub_account_retry)) }
-                    TextButton(onClick = vm::signOut) { Text(stringResource(R.string.kaithub_account_logout)) }
                 }
                 else -> item {
                     Button(onClick = vm::signIn) { Text(stringResource(R.string.kaithub_account_telegram)) }
+                }
+            }
+            if (!state.busy && (accountProfile != null || !state.restored)) {
+                item {
+                    TextButton(onClick = vm::signOut) {
+                        Text(stringResource(R.string.kaithub_account_sign_out))
+                    }
+                }
+                if (state.error == R.string.kaithub_account_error_logout_server ||
+                    state.error == R.string.kaithub_account_error_logout
+                ) {
+                    item {
+                        TextButton(onClick = vm::signOutLocally) {
+                            Text(stringResource(R.string.kaithub_account_logout))
+                        }
+                    }
                 }
             }
         }

@@ -124,6 +124,24 @@ class KaitHubSessionTest {
     }
 
     @Test
+    fun `server signout keeps the session until revocation succeeds`() = runTest {
+        val store = Store(session)
+        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        repo.restore()
+        try {
+            repo.signOut { throw IOException("offline") }
+            fail("Expected network failure")
+        } catch (_: IOException) {
+            assertSame(session, store.value)
+            assertEquals(profile, repo.profile.value)
+        }
+
+        repo.signOut { assertSame(session, it) }
+        assertNull(store.value)
+        assertNull(repo.profile.value)
+    }
+
+    @Test
     fun `replacement stays hidden until its token is saved`() = runTest {
         val writing = CompletableDeferred<Unit>()
         val finishWrite = CompletableDeferred<Unit>()

@@ -58,8 +58,16 @@ class KaitHubSessionRepository(
         result
     }
 
-    /** Local removal only. Server logout/revocation is not yet available in the verified backend. */
+    internal suspend fun signOut(revoke: suspend (KaitHubSession) -> Unit) = mutex.withLock {
+        store.read()?.let { revoke(it) }
+        clearStoredSession()
+    }
+
     suspend fun clearLocalSession() = mutex.withLock {
+        clearStoredSession()
+    }
+
+    private suspend fun clearStoredSession() {
         withContext(NonCancellable) {
             store.clear()
             mutableProfile.value = null

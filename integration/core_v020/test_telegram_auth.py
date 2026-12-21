@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -122,6 +123,33 @@ class TelegramAuthTest(unittest.TestCase):
                 params={"state": params["state"][0], "code": "test"}).status_code, 401)
         self.assertEqual(self.client.post(telegram_auth.EXCHANGE,
             json={"poll_token": login["poll_token"]}).status_code, 202)
+
+    def test_logout_revokes_only_the_current_account_token(self):
+        with patch.dict(os.environ, {"AIHUB_DB": self.path}):
+            import server_v020
+
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO users VALUES ('u', 'user', 'user', 'active', 'test')")
+            token = auth.issue_token(db, "u")
+            other_session = auth.issue_token(db, "u")
+            mcp_token = auth.issue_token(db, "u", scope="mcp")
+
+        logout = "/api/v1/auth/logout"
+        headers = {"Authorization": f"Bearer {token}"}
+        with patch.object(server_v020, "DB", self.path), TestClient(
+            server_v020.app, base_url="http://127.0.0.1"
+        ) as client:
+            self.assertEqual(client.post(logout).status_code, 401)
+            self.assertEqual(client.post(logout, headers={"Authorization": f"Bearer {mcp_token}"}).status_code, 403)
+            revoked = client.post(logout, headers=headers)
+            self.assertEqual(revoked.status_code, 204)
+            self.assertEqual(revoked.content, b"")
+            self.assertEqual(client.get("/api/v1/me", headers=headers).status_code, 401)
+            self.assertEqual(client.post(logout, headers=headers).status_code, 401)
+
+        with closing(self.connect()) as db:
+            self.assertIsNotNone(auth.authenticate(db, other_session))
+            self.assertIsNotNone(auth.authenticate(db, mcp_token))
 
 
 if __name__ == "__main__":
