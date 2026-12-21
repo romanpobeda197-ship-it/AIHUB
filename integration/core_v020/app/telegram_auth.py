@@ -6,14 +6,18 @@ browser callback holds no account token and cannot redeem the poll secret.
 
 import asyncio
 import base64
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from contextlib import closing
 
 import jwt
@@ -26,6 +30,42 @@ START = "/api/v1/auth/telegram/start"
 CALLBACK = "/api/v1/auth/telegram/callback"
 EXCHANGE = "/api/v1/auth/telegram/exchange"
 TTL = 300
+MAX_JWKS_BYTES = 128 * 1024
+
+
+class _TelegramJwkClient(jwt.PyJWKClient):
+    """Decode the HTTP response before PyJWT selects the signing key."""
+
+    def fetch_data(self):
+        request = urllib.request.Request(self.uri, headers=self.headers)
+        try:
+            with urllib.request.urlopen(
+                request, timeout=self.timeout, context=self.ssl_context,
+            ) as response:
+                if response.geturl() != self.uri:
+                    raise ValueError("Unexpected Telegram JWKS URL")
+                encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
+                body = response.read(MAX_JWKS_BYTES + 1)
+            if len(body) > MAX_JWKS_BYTES:
+                raise ValueError("Telegram JWKS response too large")
+            if encoding == "gzip":
+                with gzip.GzipFile(fileobj=io.BytesIO(body)) as decoded:
+                    body = decoded.read(MAX_JWKS_BYTES + 1)
+                if len(body) > MAX_JWKS_BYTES:
+                    raise ValueError("Decoded Telegram JWKS response too large")
+            elif encoding != "identity":
+                raise ValueError("Unsupported Telegram JWKS encoding")
+            data = json.loads(body.decode("utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("keys"), list) or not data["keys"]:
+                raise ValueError("Invalid Telegram JWKS document")
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise jwt.exceptions.PyJWKClientConnectionError("Telegram JWKS request failed") from error
+        except (OSError, EOFError, ValueError, zlib.error) as error:
+            raise jwt.exceptions.PyJWKClientError("Could not read Telegram JWKS response") from error
+        if self.jwk_set_cache is not None:
+            self.jwk_set_cache.put(data)
+        return data
 
 
 def _json(data, status=200):
@@ -100,9 +140,8 @@ def install_routes(mcp, connect):
                 telegram_subject TEXT
             )
         """)
-    # urllib does not decompress encoded responses before PyJWT parses JSON.
-    jwks = jwt.PyJWKClient(
-        TELEGRAM_JWKS, headers={"Accept-Encoding": "identity"}, timeout=5,
+    jwks = _TelegramJwkClient(
+        TELEGRAM_JWKS, headers={"Accept-Encoding": "gzip, identity"}, timeout=5,
     )
 
     @mcp.custom_route(START, methods=["POST"])

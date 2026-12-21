@@ -1,4 +1,7 @@
+import gzip
 import importlib.util
+import io
+import json
 import os
 import sqlite3
 import sys
@@ -32,6 +35,49 @@ class _Keys:
 
     def get_signing_key_from_jwt(self, _):
         return _SigningKey(self.key)
+
+
+class _JwkResponse(io.BytesIO):
+    def __init__(self, body, encoding=None):
+        super().__init__(body)
+        self.headers = {"Content-Encoding": encoding} if encoding else {}
+
+    def geturl(self):
+        return telegram_auth.TELEGRAM_JWKS
+
+
+class TelegramJwkClientTest(unittest.TestCase):
+    def test_selects_public_key_from_plain_and_gzip_responses(self):
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+        public.update({"kid": "test-key", "use": "sig", "alg": "RS256"})
+        body = json.dumps({"keys": [public]}).encode("utf-8")
+        now = int(time.time())
+        token = jwt.encode(
+            {"iss": "https://oauth.telegram.org", "aud": "9245123430",
+             "sub": "test-user", "nonce": "x" * 32, "iat": now, "exp": now + 60},
+            private, algorithm="RS256", headers={"kid": "test-key"},
+        )
+
+        for encoding, data in ((None, body), ("gzip", gzip.compress(body))):
+            with self.subTest(encoding=encoding):
+                client = telegram_auth._TelegramJwkClient(telegram_auth.TELEGRAM_JWKS)
+                with patch.object(telegram_auth.urllib.request, "urlopen",
+                                  return_value=_JwkResponse(data, encoding)) as fetch:
+                    for _ in range(2):
+                        identity = telegram_auth.verify_telegram_id_token(
+                            token, client_id="9245123430", expected_nonce="x" * 32, jwks_client=client,
+                        )
+                        self.assertEqual(identity, "test-user")
+                fetch.assert_called_once()
+
+    def test_rejects_corrupt_and_oversized_compressed_responses(self):
+        for body in (b"not gzip", gzip.compress(b" " * (telegram_auth.MAX_JWKS_BYTES + 1))):
+            client = telegram_auth._TelegramJwkClient(telegram_auth.TELEGRAM_JWKS)
+            with patch.object(telegram_auth.urllib.request, "urlopen", return_value=_JwkResponse(body, "gzip")):
+                with self.assertRaises(jwt.exceptions.PyJWKClientError):
+                    client.fetch_data()
+            self.assertIsNone(client.jwk_set_cache.get())
 
 
 class _Routes:
@@ -77,7 +123,7 @@ class TelegramAuthTest(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
-        keys = patch.object(telegram_auth.jwt, "PyJWKClient", return_value=_Keys(self.private.public_key()))
+        keys = patch.object(telegram_auth, "_TelegramJwkClient", return_value=_Keys(self.private.public_key()))
         keys.start()
         self.addCleanup(keys.stop)
         routes = _Routes()
