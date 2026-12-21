@@ -20,6 +20,7 @@ def response(data, status=200):
 def install_routes(mcp, connect, get_token):
     with closing(connect()) as db, db:
         auth.init_session_mcp_schema(db)
+        usage.init_schema(db)
 
     @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
     async def mcp_token(request):

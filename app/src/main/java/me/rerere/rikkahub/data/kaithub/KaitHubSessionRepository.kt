@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.kaithub
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,6 +22,9 @@ internal interface KaitHubAccountStorage {
     suspend fun activate(server: HttpUrl, verifiedUserId: String, beforePublish: suspend () -> Unit)
     suspend fun deactivate()
 }
+
+internal class KaitHubLocalSessionException(cause: Exception) :
+    IOException("Could not activate local KaitHUB session", cause)
 
 /** Publishes a profile only after its verified session and private store are ready. */
 internal class KaitHubSessionRepository(
@@ -52,14 +56,15 @@ internal class KaitHubSessionRepository(
         session: KaitHubSession,
         expectedUserId: String? = null,
     ): KaitHubProfile = mutex.withLock {
-        clearStoredSession()
-        if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")
-        val result = loadProfile(session) ?: throw IOException("KaitHUB session rejected")
+        localSessionStep { clearStoredSession() }
+        if (session.expiresAt <= epochSeconds()) throw KaitHubHttpException(410)
+        val result = api.profile(session)
+        if (session.expiresAt <= epochSeconds()) throw KaitHubHttpException(410)
         if (expectedUserId != null && result.account.userId != expectedUserId) {
             throw IOException("KaitHUB account mismatch")
         }
-        deactivateOnFailure {
-            activateSession(session, result, persist = true)
+        localSessionStep {
+            deactivateOnFailure { activateSession(session, result, persist = true) }
         }
     }
 
@@ -112,6 +117,14 @@ internal class KaitHubSessionRepository(
             }
         }
         throw failure
+    }
+
+    private suspend fun <T> localSessionStep(block: suspend () -> T): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        throw KaitHubLocalSessionException(error)
     }
 
     private suspend fun loadProfile(session: KaitHubSession): KaitHubProfile? {

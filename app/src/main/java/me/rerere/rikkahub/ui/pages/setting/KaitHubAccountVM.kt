@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.setting
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -15,10 +16,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
+import me.rerere.rikkahub.data.kaithub.KaitHubLocalSessionException
 import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.kaithub.TelegramLoginAttempt
 import me.rerere.rikkahub.data.kaithub.TelegramLoginResult
 import okhttp3.HttpUrl
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 internal class KaitHubAccountVM(
     private val api: KaitHubAccountApi,
@@ -29,6 +35,7 @@ internal class KaitHubAccountVM(
         val waitingForTelegram: Boolean = false,
         val restored: Boolean = false,
         val error: Int? = null,
+        val httpStatus: Int? = null,
     )
 
     private val mutableState = MutableStateFlow(UiState())
@@ -54,10 +61,14 @@ internal class KaitHubAccountVM(
         val url = attempt.authorizationUrl
         mutableState.update { it.copy(waitingForTelegram = true) }
         browser.send(url)
-        val result = withTimeoutOrNull(remaining * 1000) { awaitTelegram(attempt) }
-            ?: throw KaitHubHttpException(410)
+        val result = loginStep(R.string.kaithub_account_error_exchange) {
+            withTimeoutOrNull(remaining * 1000) { awaitTelegram(attempt) }
+                ?: throw KaitHubHttpException(410)
+        }
         mutableState.update { it.copy(waitingForTelegram = false) }
-        sessions.acceptVerifiedSession(result.session(), expectedUserId = result.userId)
+        loginStep(R.string.kaithub_account_error_profile) {
+            sessions.acceptVerifiedSession(result.session(), expectedUserId = result.userId)
+        }
     }
 
     fun cancelLogin(browserUnavailable: Boolean = false) {
@@ -82,32 +93,62 @@ internal class KaitHubAccountVM(
     }
 
     private suspend fun awaitTelegram(attempt: TelegramLoginAttempt): TelegramLoginResult {
+        var successiveFailures = 0
         while (true) {
             delay(2_000)
-            api.exchangeTelegramLogin(attempt)?.let { return it }
+            val result = try {
+                api.exchangeTelegramLogin(attempt).also { successiveFailures = 0 }
+            } catch (error: Exception) {
+                if (!error.isTemporaryPollFailure() || ++successiveFailures >= 3) throw error
+                continue
+            }
+            if (result != null) return result
         }
+    }
+
+    private fun Exception.isTemporaryPollFailure(): Boolean = when (this) {
+        is KaitHubHttpException -> status in listOf(408, 502, 503, 504)
+        is ConnectException, is SocketTimeoutException, is SocketException, is UnknownHostException -> true
+        else -> false
+    }
+
+    private class LoginStepFailure(val messageId: Int, val failure: Exception) : Exception(failure)
+
+    private suspend fun <T> loginStep(messageId: Int, block: suspend () -> T): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: KaitHubLocalSessionException) {
+        throw LoginStepFailure(R.string.kaithub_account_error_local_session, error)
+    } catch (error: Exception) {
+        throw LoginStepFailure(messageId, error)
     }
 
     private fun runOperation(failure: Int, block: suspend () -> Unit) {
         if (state.value.busy) return
-        mutableState.update { it.copy(busy = true, error = null) }
+        mutableState.update { it.copy(busy = true, error = null, httpStatus = null) }
         operation = viewModelScope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                val step = error as? LoginStepFailure
+                val cause = step?.failure ?: error
+                val status = (cause as? KaitHubHttpException)?.status
                 val message = if (failure == R.string.kaithub_account_error_login) {
-                    when ((error as? KaitHubHttpException)?.status) {
+                    when (status) {
                         403 -> R.string.kaithub_account_error_denied
                         410 -> R.string.kaithub_account_error_expired
                         429 -> R.string.kaithub_account_error_rate_limit
-                        else -> failure
+                        else -> step?.messageId ?: failure
                     }
                 } else {
                     failure
                 }
-                mutableState.update { it.copy(error = message) }
+                // Do not log exception messages, response bodies, URLs or credentials.
+                Log.w("KaitHubAccount", "Operation failed. messageId=$message http=$status type=${cause.javaClass.simpleName}")
+                mutableState.update { it.copy(error = message, httpStatus = status) }
             } finally {
                 mutableState.update { it.copy(busy = false, waitingForTelegram = false) }
             }

@@ -17,4 +17,8 @@
   <string name="kaithub_account_error_expired">Время подтверждения истекло. Начните вход заново.</string>
   <string name="kaithub_account_error_rate_limit">Слишком много попыток входа. Попробуйте позже.</string>
   <string name="kaithub_account_search_unavailable">В аккаунте пока недоступны внешние сервисы поиска.</string>
+  <string name="kaithub_account_error_exchange">Не удалось получить сессию от Core после входа через Telegram.</string>
+  <string name="kaithub_account_error_profile">Сессия получена, но не удалось проверить профиль в Core.</string>
+  <string name="kaithub_account_error_local_session">Не удалось открыть хранилище аккаунта или сохранить сессию на телефоне.</string>
+  <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
 </resources>

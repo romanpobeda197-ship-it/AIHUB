@@ -125,6 +125,26 @@ class TelegramAuthTest(unittest.TestCase):
         self.assertEqual(self.client.post(telegram_auth.EXCHANGE, json=poll).status_code, 410)
         self.assertEqual(self.client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"}).status_code, 410)
 
+    def test_verified_telegram_login_can_open_profile_on_new_core_database(self):
+        server = self.core()
+        with TestClient(server.app, base_url="http://127.0.0.1:8090") as client:
+            start = client.post(telegram_auth.START)
+            self.assertEqual(start.status_code, 200)
+            login = start.json()
+            params = parse_qs(urlsplit(login["authorization_url"]).query)
+            with patch.object(telegram_auth, "_exchange_code", return_value=self.signed_token(params["nonce"][0])):
+                callback = client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"})
+            self.assertEqual(callback.status_code, 200)
+            issued = client.post(telegram_auth.EXCHANGE, json={"poll_token": login["poll_token"]})
+            self.assertEqual(issued.status_code, 200)
+            token = issued.json()["token"]
+            profile = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(profile.status_code, 200)
+            body = profile.json()
+            self.assertEqual(body["account"]["user_id"], issued.json()["user_id"])
+            self.assertEqual(body["account"]["scope"], "account")
+            self.assertEqual(body["usage"]["remaining"], server.usage.DEFAULT_DAILY_LIMIT)
+
     def test_wrong_nonce_never_grants_account_token(self):
         login, params = self.begin()
         with patch.object(telegram_auth, "_exchange_code", return_value=self.signed_token("x" * 32)):

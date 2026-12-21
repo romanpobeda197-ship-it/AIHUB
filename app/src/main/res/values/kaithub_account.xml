@@ -17,4 +17,8 @@
   <string name="kaithub_account_error_expired">The sign-in request expired. Start again.</string>
   <string name="kaithub_account_error_rate_limit">Too many sign-in requests. Try again later.</string>
   <string name="kaithub_account_search_unavailable">External search providers are unavailable in this account.</string>
+  <string name="kaithub_account_error_exchange">KaitHUB could not receive the session from Core after Telegram sign-in.</string>
+  <string name="kaithub_account_error_profile">KaitHUB received a session, but could not verify the account profile.</string>
+  <string name="kaithub_account_error_local_session">KaitHUB could not open or save the account on this device.</string>
+  <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
 </resources>

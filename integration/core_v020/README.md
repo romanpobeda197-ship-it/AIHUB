@@ -32,6 +32,8 @@ Before enabling on the server:
    `/api/v1/me`, `/mcp` and admin policies still reject unauthenticated calls.
 5. In Android, open Settings → KaitHUB account and confirm Telegram sign-in in
    the browser. The app validates `GET /api/v1/me` before saving the session.
+   Core initializes the usage tables at startup so this request also works for
+   databases that do not yet have usage counters.
 6. Confirm that `POST /api/v1/auth/logout` returns 204 with the current account
    bearer token, then verify the same token gets 401 from `GET /api/v1/me`.
    The logout route also revokes the session's delegated MCP token.

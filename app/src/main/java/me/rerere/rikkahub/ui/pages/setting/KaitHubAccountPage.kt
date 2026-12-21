@@ -67,7 +67,14 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             state.error?.let { message ->
-                item { Text(stringResource(message), color = MaterialTheme.colorScheme.error) }
+                item {
+                    val text = stringResource(message)
+                    val status = state.httpStatus
+                    Text(
+                        if (status == null) text else stringResource(R.string.kaithub_account_error_http, text, status),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             when {
                 state.waitingForTelegram -> item {
