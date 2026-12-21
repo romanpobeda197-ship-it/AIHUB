@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.kaithub
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import okhttp3.HttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,10 +25,27 @@ class KaitHubSessionTest {
         override suspend fun clear() { value = null }
     }
 
+    private class Storage : KaitHubAccountStorage {
+        var active: String? = null
+        var failOpen = false
+
+        override suspend fun activate(server: HttpUrl, verifiedUserId: String, beforePublish: suspend () -> Unit) {
+            if (failOpen) throw IOException("Cannot open storage")
+            beforePublish()
+            active = verifiedUserId
+        }
+
+        override suspend fun deactivate() {
+            active = null
+        }
+    }
+
+    private val storage = Storage()
+
     @Test
     fun `expired stored session never reaches server`() = runTest {
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ error("Must not call server") }, store, { 200 }, { })
+        val repo = KaitHubSessionRepository({ error("Must not call server") }, store, storage) { 200 }
         assertNull(repo.restore())
         assertNull(store.value)
     }
@@ -36,7 +54,7 @@ class KaitHubSessionTest {
     fun `unauthorized and forbidden sessions are removed`() = runTest {
         for (status in listOf(401, 403)) {
             val store = Store(session)
-            val repo = KaitHubSessionRepository({ throw KaitHubHttpException(status) }, store, { 100 }, { })
+            val repo = KaitHubSessionRepository({ throw KaitHubHttpException(status) }, store, storage) { 100 }
             assertNull(repo.restore())
             assertNull(repo.profile.value)
             assertNull(store.value)
@@ -47,7 +65,7 @@ class KaitHubSessionTest {
     fun `network failure keeps credentials but clears stale profile`() = runTest {
         var offline = false
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ if (offline) throw IOException("offline") else profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ if (offline) throw IOException("offline") else profile }, store, storage) { 100 }
         assertEquals(profile, repo.restore())
         offline = true
         try {
@@ -63,7 +81,7 @@ class KaitHubSessionTest {
     fun `invalid replacement cannot expose previous account`() = runTest {
         val store = Store(session)
         var reject = false
-        val repo = KaitHubSessionRepository({ if (reject) throw KaitHubHttpException(401) else profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ if (reject) throw KaitHubHttpException(401) else profile }, store, storage) { 100 }
         repo.restore()
         reject = true
         try {
@@ -80,7 +98,7 @@ class KaitHubSessionTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ started.complete(Unit); release.await(); profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ started.complete(Unit); release.await(); profile }, store, storage) { 100 }
         val restore = launch { repo.restore() }
         started.await()
         val logout = launch { repo.clearLocalSession() }
@@ -95,7 +113,7 @@ class KaitHubSessionTest {
     fun `session expiring during request is discarded`() = runTest {
         var now = 100L
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ now = 200; profile }, store, { now }, { })
+        val repo = KaitHubSessionRepository({ now = 200; profile }, store, storage) { now }
         assertNull(repo.restore())
         assertNull(store.value)
     }
@@ -103,17 +121,18 @@ class KaitHubSessionTest {
     @Test
     fun `valid session is verified and persisted`() = runTest {
         val store = Store()
-        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
         assertEquals(profile, repo.acceptVerifiedSession(session))
         assertSame(session, store.value)
         assertEquals(profile, repo.profile.value)
+        assertEquals(profile.account.userId, storage.active)
         assertFalse(session.toString().contains("test-token"))
     }
 
     @Test
     fun `a different account in the profile cannot be persisted`() = runTest {
         val store = Store()
-        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
         try {
             repo.acceptVerifiedSession(session, expectedUserId = "user-b")
             fail("Expected account mismatch")
@@ -126,7 +145,7 @@ class KaitHubSessionTest {
     @Test
     fun `server signout keeps the session until revocation succeeds`() = runTest {
         val store = Store(session)
-        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
         repo.restore()
         try {
             repo.signOut { throw IOException("offline") }
@@ -137,6 +156,7 @@ class KaitHubSessionTest {
         }
 
         repo.signOut { assertSame(session, it) }
+        assertNull(storage.active)
         assertNull(store.value)
         assertNull(repo.profile.value)
     }
@@ -155,11 +175,12 @@ class KaitHubSessionTest {
                 value = session
             }
         }
-        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
         val login = launch { repo.acceptVerifiedSession(session) }
         writing.await()
         assertNull(repo.profile.value)
         assertNull(store.value)
+        assertNull(storage.active)
         finishWrite.complete(Unit)
         login.join()
         assertSame(session, store.value)
@@ -173,7 +194,7 @@ class KaitHubSessionTest {
             override suspend fun clear() {}
             override suspend fun write(session: KaitHubSession) { throw IOException("disk full") }
         }
-        val repo = KaitHubSessionRepository({ profile }, store, { 100 }, { })
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
         try {
             repo.acceptVerifiedSession(session)
             fail("Expected IOException")
@@ -183,29 +204,30 @@ class KaitHubSessionTest {
     }
 
     @Test
-    fun `new account is blocked by default before old token is cleared`() = runTest {
-        val store = Store(session)
-        val repo = KaitHubSessionRepository({ profile }, store, epochSeconds = { 100 })
+    fun `failed account storage does not save a new session and permits retry of a stored one`() = runTest {
+        val store = Store()
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
+        storage.failOpen = true
         try {
-            repo.acceptVerifiedSession(KaitHubSession("https://core.example.com", "new-token", 300))
-            fail("Expected account switch guard")
-        } catch (_: IllegalStateException) {
-            assertSame(session, store.value)
+            repo.acceptVerifiedSession(session)
+            fail("Expected account storage failure")
+        } catch (_: IOException) {
+            assertNull(store.value)
             assertNull(repo.profile.value)
         }
-    }
 
-    @Test
-    fun `stored account is blocked before profile request without local data boundary`() = runTest {
-        val store = Store(session)
-        val repo = KaitHubSessionRepository({ error("Must not request profile") }, store, { 100 })
+        store.value = session
         try {
             repo.restore()
-            fail("Expected account switch guard")
-        } catch (_: IllegalStateException) {
+            fail("Expected account storage failure")
+        } catch (_: IOException) {
             assertSame(session, store.value)
             assertNull(repo.profile.value)
+            assertNull(storage.active)
         }
+        storage.failOpen = false
+        assertEquals(profile, repo.restore())
+        assertEquals(profile.account.userId, storage.active)
     }
 
     @Test

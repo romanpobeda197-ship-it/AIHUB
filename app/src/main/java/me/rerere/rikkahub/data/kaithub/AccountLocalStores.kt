@@ -1,21 +1,32 @@
 package me.rerere.rikkahub.data.kaithub
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** Future application binding; not enabled until all guest services can be retired together. */
-internal class AccountLocalStores(context: Context, serverOrigin: String) {
+/** Owns authenticated local storage independently of the guest application graph. */
+internal class AccountLocalStores(context: Context, serverOrigin: String) : KaitHubAccountStorage {
     private val appContext = context.applicationContext
+    private val origin = serverOrigin.toHttpUrl()
     private val owner = AccountStoreOwner(
-        open = { userId -> AccountLocalStore.open(appContext, serverOrigin, userId) },
+        open = { userId ->
+            withContext(Dispatchers.IO) { AccountLocalStore.open(appContext, origin.toString(), userId) }
+        },
         close = { store: AccountLocalStore -> store.shutdown() },
     )
-    val activeUserId = owner.activeUserId
+    val activeAccess = owner.activeAccess
 
-    suspend fun activate(verifiedUserId: String) = owner.activate(verifiedUserId)
-    suspend fun clear() = owner.clear()
+    override suspend fun activate(server: HttpUrl, verifiedUserId: String, beforePublish: suspend () -> Unit) {
+        require(server == origin) { "Unexpected account server" }
+        owner.activate(verifiedUserId, beforePublish)
+    }
+
+    override suspend fun deactivate() = owner.clear()
 
     suspend fun <T> withChatData(
-        expectedUserId: String,
+        access: AccountStoreOwner.Access,
         block: suspend (AccountLocalStore.ChatData) -> T,
-    ): T = owner.withStore(expectedUserId) { it.withChatData(block) }
+    ): T = owner.withStore(access) { it.withChatData(block) }
 }

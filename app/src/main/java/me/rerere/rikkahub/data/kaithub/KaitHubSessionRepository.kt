@@ -1,11 +1,14 @@
 package me.rerere.rikkahub.data.kaithub
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import java.io.IOException
 
 interface KaitHubSessionStore {
@@ -14,14 +17,17 @@ interface KaitHubSessionStore {
     suspend fun clear()
 }
 
-/** Account profile and session storage, independent of chat and MCP. */
-class KaitHubSessionRepository(
+internal interface KaitHubAccountStorage {
+    suspend fun activate(server: HttpUrl, verifiedUserId: String, beforePublish: suspend () -> Unit)
+    suspend fun deactivate()
+}
+
+/** Publishes a profile only after its verified session and private store are ready. */
+internal class KaitHubSessionRepository(
     private val api: KaitHubProfileApi,
     private val store: KaitHubSessionStore,
+    private val accountStorage: KaitHubAccountStorage,
     private val epochSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
-    private val requireSafeAccountSwitch: suspend () -> Unit = {
-        throw IllegalStateException("Account switching requires an isolated local data store")
-    },
 ) {
     private val mutex = Mutex()
     private val mutableProfile = MutableStateFlow<KaitHubProfile?>(null)
@@ -30,32 +36,31 @@ class KaitHubSessionRepository(
     /** Serialize transitions so an old profile request cannot restore a signed-out account. */
     suspend fun restore(): KaitHubProfile? = mutex.withLock {
         mutableProfile.value = null
-        val session = store.read() ?: return@withLock null
-        if (session.expiresAt <= epochSeconds()) {
-            store.clear()
-            return@withLock null
+        deactivateOnFailure {
+            val session = store.read()
+            val result = session?.takeIf { it.expiresAt > epochSeconds() }?.let { loadProfile(it) }
+            if (session == null || result == null) {
+                clearStoredSession()
+                null
+            } else {
+                activateSession(session, result, persist = false)
+            }
         }
-        requireSafeAccountSwitch()
-        loadProfile(session)
     }
 
     internal suspend fun acceptVerifiedSession(
         session: KaitHubSession,
         expectedUserId: String? = null,
     ): KaitHubProfile = mutex.withLock {
-        requireSafeAccountSwitch()
-        mutableProfile.value = null
-        store.clear()
+        clearStoredSession()
         if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")
-        val result = loadProfile(session, publish = false) ?: throw IOException("KaitHUB session rejected")
+        val result = loadProfile(session) ?: throw IOException("KaitHUB session rejected")
         if (expectedUserId != null && result.account.userId != expectedUserId) {
             throw IOException("KaitHUB account mismatch")
         }
-        withContext(NonCancellable) {
-            store.write(session)
-            mutableProfile.value = result
+        deactivateOnFailure {
+            activateSession(session, result, persist = true)
         }
-        result
     }
 
     internal suspend fun signOut(revoke: suspend (KaitHubSession) -> Unit) = mutex.withLock {
@@ -69,26 +74,55 @@ class KaitHubSessionRepository(
 
     private suspend fun clearStoredSession() {
         withContext(NonCancellable) {
-            store.clear()
             mutableProfile.value = null
+            try {
+                store.clear()
+            } finally {
+                accountStorage.deactivate()
+            }
         }
     }
 
-    private suspend fun loadProfile(session: KaitHubSession, publish: Boolean = true): KaitHubProfile? {
+    private suspend fun activateSession(
+        session: KaitHubSession,
+        profile: KaitHubProfile,
+        persist: Boolean,
+    ): KaitHubProfile {
+        currentCoroutineContext().ensureActive()
+        return withContext(NonCancellable) {
+            accountStorage.activate(session.server, profile.account.userId) {
+                if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")
+                if (persist) store.write(session)
+            }
+            mutableProfile.value = profile
+            profile
+        }
+    }
+
+    private suspend fun <T> deactivateOnFailure(block: suspend () -> T): T = try {
+        block()
+    } catch (failure: Exception) {
+        // A cancelled or failed restore must not leave the previous account storage accessible.
+        // A cancelled call might also arrive after a non-cancellable commit finished.
+        if (mutableProfile.value == null) {
+            try {
+                withContext(NonCancellable) { accountStorage.deactivate() }
+            } catch (cleanup: Exception) {
+                if (cleanup !== failure) failure.addSuppressed(cleanup)
+            }
+        }
+        throw failure
+    }
+
+    private suspend fun loadProfile(session: KaitHubSession): KaitHubProfile? {
         val result = try {
             api.profile(session)
         } catch (error: KaitHubHttpException) {
             if (error.status == 401 || error.status == 403) {
-                store.clear()
                 return null
             }
             throw error
         }
-        if (session.expiresAt <= epochSeconds()) {
-            store.clear()
-            return null
-        }
-        if (publish) mutableProfile.value = result
-        return result
+        return result.takeIf { session.expiresAt > epochSeconds() }
     }
 }

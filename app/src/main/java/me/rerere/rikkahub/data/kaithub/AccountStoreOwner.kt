@@ -17,18 +17,23 @@ internal class AccountStoreOwner<S>(
     private val open: suspend (String) -> S,
     private val close: suspend (S) -> Unit,
 ) {
+    class Access internal constructor(val userId: String)
+
     private val mutex = Mutex()
     private var active: S? = null
     private var pendingClose: S? = null
-    private val user = MutableStateFlow<String?>(null)
-    val activeUserId = user.asStateFlow()
+    private val access = MutableStateFlow<Access?>(null)
+    val activeAccess = access.asStateFlow()
 
-    suspend fun activate(verifiedUserId: String) {
+    suspend fun activate(verifiedUserId: String, beforePublish: suspend () -> Unit = {}) {
         require(verifiedUserId.isNotBlank() && verifiedUserId.length <= 256) { "Invalid account ID" }
         val caller = currentCoroutineContext()
         mutex.withLock {
             caller.ensureActive()
-            if (user.value == verifiedUserId) return@withLock
+            if (access.value?.userId == verifiedUserId) {
+                beforePublish()
+                return@withLock
+            }
             withContext(NonCancellable) {
                 retire()
                 caller.ensureActive()
@@ -37,13 +42,19 @@ internal class AccountStoreOwner<S>(
                 pendingClose = next
                 try {
                     caller.ensureActive()
+                    beforePublish()
+                    caller.ensureActive()
                 } catch (error: Throwable) {
-                    try { retire() } catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
+                    try {
+                        retire()
+                    } catch (cleanup: Throwable) {
+                        if (cleanup !== error) error.addSuppressed(cleanup)
+                    }
                     throw error
                 }
                 active = next
                 pendingClose = null
-                user.value = verifiedUserId
+                access.value = Access(verifiedUserId)
             }
         }
     }
@@ -53,7 +64,7 @@ internal class AccountStoreOwner<S>(
     }
 
     private suspend fun retire() {
-        user.value = null
+        access.value = null
         active?.let { pendingClose = it }
         active = null
         pendingClose?.let { close(it) }
@@ -62,11 +73,11 @@ internal class AccountStoreOwner<S>(
 
     /**
      * The block must execute through the store's cancellable lifetime.
-     * The expected ID prevents an old screen from accidentally operating on a new account.
+     * The access object belongs to one opening, including when the same user signs in again.
      */
-    suspend fun <T> withStore(expectedUserId: String, block: suspend (S) -> T): T {
+    suspend fun <T> withStore(expectedAccess: Access, block: suspend (S) -> T): T {
         val store = mutex.withLock {
-            check(user.value == expectedUserId) { "Account is no longer active" }
+            check(access.value === expectedAccess) { "Account storage is no longer active" }
             checkNotNull(active) { "Account storage is unavailable" }
         }
         return block(store)

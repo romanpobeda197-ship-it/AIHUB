@@ -22,15 +22,18 @@ import me.rerere.workspace.WorkspaceManager
 import java.io.Closeable
 import java.io.File
 
-/** Owns one account's Room connection and private file root for a future scoped graph. */
+/** Owns one account's Room connection, settings and private file root. */
 internal class AccountLocalStore private constructor(
     private val context: Context,
     val userId: String,
     val database: AppDatabase,
-    val settingsStore: SettingsStore,
+    settingsStoreName: String,
     val filesRoot: File,
     private val lifetime: AccountLifetime,
 ) : Closeable {
+    val settingsStore: SettingsStore by lazy {
+        createAccountSettingsStore(context, settingsStoreName, lifetime.storageScope)
+    }
     val filesManager: FilesManager by lazy {
         FilesManager(context, FilesRepository(database.managedFileDao()), lifetime.workScope, filesRoot)
     }
@@ -96,19 +99,28 @@ internal class AccountLocalStore private constructor(
             val namespace = AccountStorageNamespace.account(serverOrigin, verifiedUserId)
             val root = File(context.filesDir, checkNotNull(namespace.filesDirectoryName))
             // File paths and Room connections must only be handed to an account-scoped graph.
-            if (!root.isDirectory && !root.mkdirs()) {
+            if (!root.mkdirs() && !root.isDirectory) {
                 throw IllegalStateException("Cannot create account file root")
             }
             val database = AppDatabaseFactory.create(context, namespace.databaseName)
-            val lifetime = AccountLifetime()
-            return AccountLocalStore(
-                context = context.applicationContext,
-                userId = verifiedUserId,
-                database = database,
-                settingsStore = createAccountSettingsStore(context, namespace.settingsStoreName, lifetime.storageScope),
-                filesRoot = root,
-                lifetime = lifetime,
-            )
+            try {
+                database.openHelper.writableDatabase
+                return AccountLocalStore(
+                    context = context.applicationContext,
+                    userId = verifiedUserId,
+                    database = database,
+                    settingsStoreName = namespace.settingsStoreName,
+                    filesRoot = root,
+                    lifetime = AccountLifetime(),
+                )
+            } catch (failure: Throwable) {
+                try {
+                    database.close()
+                } catch (cleanup: Throwable) {
+                    failure.addSuppressed(cleanup)
+                }
+                throw failure
+            }
         }
     }
 }

@@ -138,8 +138,8 @@ absolute paths and symlinks escaping it are rejected before file access.
 `AccountLocalStore.filesManager` now pairs the account database's managed-file
 DAO with its file root and a dedicated coroutine scope. `shutdown()` cancels
 and joins account-owned file writes before closing Room; `close()` is the
-synchronous adapter. The live Koin graph still uses its guest singleton and
-must be replaced as a unit before account login can be enabled.
+synchronous adapter. The live chat graph still uses its guest singletons and
+must switch as a unit before chat can use authenticated storage.
 
 `ChatDraftStore` now accepts the same account root, and `AccountLocalStore`
 constructs it with that account's `FilesManager`. Existing guest drafts remain
@@ -161,7 +161,11 @@ staging a legacy archive, so a future DI change cannot silently combine an
 account database with guest settings and attachments. Account backup and
 restore need their own archive format and startup transaction before the
 account graph is made active.
-Session restore now passes the same fail-closed account switch check as a new
-verified login before requesting a profile or publishing it. Until an isolated
-graph owns chat, settings, tools and in-flight work, production restore cannot
-activate a previously stored account over guest data.
+Telegram sign-in and session restore validate the Core profile and open that
+account's Room database before publishing it in the account page. Sign-out,
+expiration on restore, and rejection close the private store. Each opening
+issues a new access handle, so closing and reopening the same account cannot
+reactivate an earlier screen’s handle.
+
+The current chat and MCP bindings still use the guest graph. Their entry points
+and workers must switch together before the account store can power the main UI.

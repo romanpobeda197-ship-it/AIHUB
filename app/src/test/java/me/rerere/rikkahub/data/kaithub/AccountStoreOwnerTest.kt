@@ -9,23 +9,46 @@ import java.io.IOException
 
 class AccountStoreOwnerTest {
     @Test
-    fun `replacement closes old store and rejects stale screen requests`() = runTest {
+    fun `guest to A to B to A rejects stale screens even for the same account`() = runTest {
         val events = mutableListOf<String>()
         val owner = AccountStoreOwner(
             open = { id: String -> events.add("open $id"); id },
             close = { id: String -> events.add("close $id"); Unit },
         )
+        assertNull(owner.activeAccess.value)
         owner.activate("a")
+        val firstA = checkNotNull(owner.activeAccess.value)
         owner.activate("a")
+        assertSame(firstA, owner.activeAccess.value)
         owner.activate("b")
-        assertEquals(listOf("open a", "close a", "open b"), events)
+        val accountB = checkNotNull(owner.activeAccess.value)
+        assertEquals("b", owner.withStore(accountB) { it })
+        owner.activate("a")
+        val secondA = checkNotNull(owner.activeAccess.value)
+        assertNotSame(firstA, secondA)
         try {
-            owner.withStore("a") { fail("Stale screen reached new store") }
+            owner.withStore(firstA) { fail("Stale screen reached new store") }
             fail("Expected stale account rejection")
         } catch (_: IllegalStateException) {}
-        assertEquals("b", owner.withStore("b") { it })
+        assertEquals("a", owner.withStore(secondA) { it })
         owner.clear()
-        assertNull(owner.activeUserId.value)
+        assertNull(owner.activeAccess.value)
+        assertEquals(listOf("open a", "close a", "open b", "close b", "open a", "close a"), events)
+    }
+
+    @Test
+    fun `failed commit closes the unpublished account store`() = runTest {
+        val closed = mutableListOf<String>()
+        val owner = AccountStoreOwner(open = { id: String -> id }, close = { id -> closed.add(id) })
+        try {
+            owner.activate("a") {
+                assertNull(owner.activeAccess.value)
+                throw IOException("session save failed")
+            }
+            fail("Expected commit failure")
+        } catch (_: IOException) {}
+        assertNull(owner.activeAccess.value)
+        assertEquals(listOf("a"), closed)
     }
 
     @Test
@@ -38,7 +61,7 @@ class AccountStoreOwnerTest {
         )
         owner.activate("a")
         try { owner.activate("b"); fail("Expected close failure") } catch (_: IOException) {}
-        assertNull(owner.activeUserId.value)
+        assertNull(owner.activeAccess.value)
         assertEquals(listOf("a"), opened)
         failClose = false
         owner.activate("b")
@@ -60,7 +83,7 @@ class AccountStoreOwnerTest {
         activation.cancel()
         finishOpen.complete(Unit)
         activation.join()
-        assertNull(owner.activeUserId.value)
+        assertNull(owner.activeAccess.value)
         assertEquals(listOf("a"), closed)
     }
 
@@ -71,7 +94,7 @@ class AccountStoreOwnerTest {
             close = {},
         )
         try { owner.activate("a"); fail("Expected open failure") } catch (_: IOException) {}
-        assertNull(owner.activeUserId.value)
+        assertNull(owner.activeAccess.value)
         owner.clear()
     }
 }
