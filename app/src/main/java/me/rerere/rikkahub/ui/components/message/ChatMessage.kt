@@ -409,6 +409,16 @@ private fun MessagePartsBlock(
                 spec?.let { ChartCard(spec = it) }
             }
 
+            is MessagePartBlock.GeneratedImageBlock -> key(block.index) {
+                ZoomableAsyncImage(
+                    model = block.image.url,
+                    contentDescription = stringResource(R.string.kaithub_chat_image_result),
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.large)
+                        .height(224.dp),
+                )
+            }
+
             is MessagePartBlock.ContentBlock -> key(block.index) {
                 when (val part = block.part) {
                     is UIMessagePart.Text -> {

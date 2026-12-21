@@ -20,11 +20,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.rerere.ai.provider.ImageEditParams
-import me.rerere.ai.provider.ImageGenerationParams
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.ImageGenSize
 import me.rerere.ai.ui.ImageGenerationItem
 import me.rerere.common.android.appTempFolder
+import me.rerere.rikkahub.data.ai.imageGenerationParams
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -161,13 +161,10 @@ class ImgGenVM(
                     ?: throw IllegalStateException("Provider not found")
 
                 val requestPrompt = _prompt.value
-                val params = ImageGenerationParams(
-                    model = model,
+                val params = model.imageGenerationParams(
                     prompt = requestPrompt,
-                    numOfImages = _numberOfImages.value,
+                    count = _numberOfImages.value,
                     size = _size.value,
-                    customHeaders = model.customHeaders,
-                    customBody = model.customBodies
                 )
 
                 val images = providerManager.getProviderByType(provider)

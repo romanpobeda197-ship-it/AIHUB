@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="kaithub_chat_image_generate">Generate image</string>
+  <string name="kaithub_chat_image_charge_notice">Your image provider may charge for this request. The exact price is unavailable.</string>
+  <string name="kaithub_chat_image_result">Generated image</string>
+</resources>

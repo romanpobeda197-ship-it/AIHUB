@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.kaithub.KAIT_HUB_IMAGE_TOOL
 import me.rerere.rikkahub.utils.JsonInstant
 
 internal const val CHART_DISPLAY_TOOL_NAME = "chart_display"
@@ -39,6 +40,7 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 chart_display 工具调用, 在正文中以图表卡片展示 */
     data class ChartBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+    data class GeneratedImageBlock(val image: UIMessagePart.Image, val index: Int) : MessagePartBlock
 }
 
 /**
@@ -65,11 +67,21 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
             }
 
             is UIMessagePart.Tool -> {
-                if (part.isSuccessfulChartDisplay()) {
-                    flushThinkingSteps()
-                    result.add(MessagePartBlock.ChartBlock(part, index))
+                val image = if (part.toolName == KAIT_HUB_IMAGE_TOOL) {
+                    part.output.filterIsInstance<UIMessagePart.Image>().firstOrNull()
                 } else {
-                    currentThinkingSteps.add(ThinkingStep.ToolStep(part))
+                    null
+                }
+                when {
+                    image != null -> {
+                        flushThinkingSteps()
+                        result.add(MessagePartBlock.GeneratedImageBlock(image, index))
+                    }
+                    part.isSuccessfulChartDisplay() -> {
+                        flushThinkingSteps()
+                        result.add(MessagePartBlock.ChartBlock(part, index))
+                    }
+                    else -> currentThinkingSteps.add(ThinkingStep.ToolStep(part))
                 }
             }
 

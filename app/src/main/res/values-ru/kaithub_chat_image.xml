@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="kaithub_chat_image_generate">Создать картинку</string>
+  <string name="kaithub_chat_image_charge_notice">Списание зависит от тарифа провайдера. Точная стоимость запроса неизвестна.</string>
+  <string name="kaithub_chat_image_result">Сгенерированное изображение</string>
+</resources>
