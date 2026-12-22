@@ -36,6 +36,20 @@ internal class KaitHubSessionRepository(
     private val mutex = Mutex()
     private val mutableProfile = MutableStateFlow<KaitHubProfile?>(null)
     val profile = mutableProfile.asStateFlow()
+    private val mutableSession = MutableStateFlow<KaitHubSession?>(null)
+    internal val activeSession = mutableSession.asStateFlow()
+
+    internal suspend fun sessionFor(userId: String): KaitHubSession? = mutex.withLock {
+        mutableSession.value?.takeIf {
+            profile.value?.account?.userId == userId && it.expiresAt > epochSeconds()
+        }
+    }
+
+    internal suspend fun expireIfCurrent(expected: KaitHubSession): Unit = mutex.withLock {
+        if (mutableSession.value === expected && expected.expiresAt <= epochSeconds()) {
+            clearStoredSession()
+        }
+    }
 
     /** Serialize transitions so an old profile request cannot restore a signed-out account. */
     suspend fun restore(): KaitHubProfile? = mutex.withLock {
@@ -80,6 +94,7 @@ internal class KaitHubSessionRepository(
     private suspend fun clearStoredSession() {
         withContext(NonCancellable) {
             mutableProfile.value = null
+            mutableSession.value = null
             try {
                 store.clear()
             } finally {
@@ -99,6 +114,7 @@ internal class KaitHubSessionRepository(
                 if (session.expiresAt <= epochSeconds()) throw IOException("Expired KaitHUB session")
                 if (persist) store.write(session)
             }
+            mutableSession.value = session
             mutableProfile.value = profile
             profile
         }
@@ -110,6 +126,7 @@ internal class KaitHubSessionRepository(
         // A cancelled or failed restore must not leave the previous account storage accessible.
         // A cancelled call might also arrive after a non-cancellable commit finished.
         if (mutableProfile.value == null) {
+            mutableSession.value = null
             try {
                 withContext(NonCancellable) { accountStorage.deactivate() }
             } catch (cleanup: Exception) {

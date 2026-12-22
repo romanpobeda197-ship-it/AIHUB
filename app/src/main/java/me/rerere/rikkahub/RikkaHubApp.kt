@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.common.android.appTempFolder
@@ -104,6 +105,16 @@ class RikkaHubApp : Application() {
             }
         }
 
+        get<AppScope>().launch {
+            val sessions = get<KaitHubSessionRepository>()
+            sessions.activeSession.collectLatest { session ->
+                if (session != null) {
+                    waitForSessionExpiry(session.expiresAt)
+                    sessions.expireIfCurrent(session)
+                }
+            }
+        }
+
         // set cursor window size to 32MB
         DatabaseUtil.setCursorWindowSize(32 * 1024 * 1024)
 
@@ -145,6 +156,14 @@ class RikkaHubApp : Application() {
         incrementLaunchCount()
 
         // Composer.setDiagnosticStackTraceMode(ComposeStackTraceMode.Auto)
+    }
+
+    private suspend fun waitForSessionExpiry(expiresAt: Long) {
+        while (true) {
+            val remaining = expiresAt - System.currentTimeMillis() / 1000
+            if (remaining <= 0) return
+            delay(remaining.coerceAtMost(30 * 24 * 3600L) * 1000)
+        }
     }
 
     private fun resumeMediaCreations() {

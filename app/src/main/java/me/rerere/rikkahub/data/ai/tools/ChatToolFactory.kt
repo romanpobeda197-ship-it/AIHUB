@@ -11,6 +11,7 @@ import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
 import me.rerere.rikkahub.data.kaithub.createKaitHubImageTool
 import me.rerere.rikkahub.data.kaithub.saveKaitHubChatImage
 import me.rerere.rikkahub.data.model.Assistant
@@ -49,6 +50,7 @@ class ChatToolFactory(
     private val providerManager: ProviderManager,
     private val filesManager: FilesManager,
     private val externalSearchAvailable: Boolean = true,
+    private val coreMemory: KaitHubCoreMemory? = null,
 ) {
     suspend fun createTools(
         settings: Settings,
@@ -62,6 +64,7 @@ class ChatToolFactory(
         val tools = buildList {
             if (assistant.enableMemory) {
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
+                coreMemory?.tools()?.let { addAll(it) }
             }
             if (externalSearchAvailable && shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))

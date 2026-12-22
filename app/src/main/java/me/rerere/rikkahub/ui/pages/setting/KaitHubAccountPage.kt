@@ -101,6 +101,10 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                                 headlineContent = { Text(name) },
                             )
                             item(
+                                headlineContent = { Text(stringResource(R.string.kaithub_account_core_memory)) },
+                                supportingContent = { Text(stringResource(R.string.kaithub_account_core_memory_hint)) },
+                            )
+                            item(
                                 headlineContent = { Text(stringResource(R.string.kaithub_account_tool_calls)) },
                                 supportingContent = {
                                     Text(stringResource(

@@ -32,6 +32,7 @@ internal class AccountChatGraph(
     store: AccountLocalStore,
     sessions: KaitHubSessionRepository,
     api: KaitHubAccountApi,
+    session: KaitHubSession?,
 ) {
     val application: KoinApplication = koinApplication {
         androidContext(context.applicationContext)
@@ -43,6 +44,7 @@ internal class AccountChatGraph(
             module {
                 single { sessions }
                 single { api }
+                if (session != null) single { KaitHubCoreMemory(api, session) }
             },
         )
     }
@@ -71,6 +73,7 @@ internal class AccountChatGraph(
         // Stop network calls that can hold a chat job open during cancellation.
         val client = koin.get<OkHttpClient>()
         client.dispatcher.cancelAll()
+        koin.getOrNull<KaitHubCoreMemory>()?.close()
         koin.get<McpManager>().shutdown()
         koin.get<ChatService>().shutdown()
         koin.get<MemoryConsolidationScheduler>().shutdown()

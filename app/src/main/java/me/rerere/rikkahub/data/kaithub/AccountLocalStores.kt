@@ -29,7 +29,10 @@ internal class AccountLocalStores(context: Context, serverOrigin: String) : Kait
         access: AccountStoreOwner.Access,
         sessions: KaitHubSessionRepository,
         api: KaitHubAccountApi,
-    ): AccountChatGraph = owner.withStore(access) { it.chatGraph(sessions, api) }
+    ): AccountChatGraph {
+        val session = sessions.sessionFor(access.userId)
+        return owner.withStore(access) { it.chatGraph(sessions, api, session) }
+    }
 
     suspend fun <T> withChatData(
         access: AccountStoreOwner.Access,

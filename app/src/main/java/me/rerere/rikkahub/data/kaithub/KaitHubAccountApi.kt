@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.kaithub
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.rerere.common.http.await
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -49,6 +50,15 @@ data class KaitHubUsage(
 )
 
 class KaitHubHttpException(val status: Int) : IOException("KaitHUB HTTP $status")
+
+@Serializable
+internal class KaitHubMcpCredential(
+    @SerialName("access_token") val token: String,
+    @SerialName("expires_at") val expiresAt: Long,
+    val scope: String,
+) {
+    override fun toString(): String = "KaitHubMcpCredential([redacted])"
+}
 
 fun interface KaitHubProfileApi {
     suspend fun profile(session: KaitHubSession): KaitHubProfile
@@ -150,6 +160,28 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             result
         }
     }
+
+    internal suspend fun issueMcpCredential(session: KaitHubSession): KaitHubMcpCredential =
+        withContext(Dispatchers.IO) {
+            require(session.server == core) { "Unexpected KaitHUB server" }
+            val request = Request.Builder()
+                .url(core.newBuilder().addPathSegments("api/v1/auth/mcp-token").build())
+                .header("Authorization", "Bearer ${session.token}")
+                .header("Accept", "application/json")
+                .post("".toRequestBody())
+                .build()
+            client.newCall(request).await().use { response ->
+                if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+                val result = decode<KaitHubMcpCredential>(response)
+                val now = System.currentTimeMillis() / 1000
+                if (result.scope != "mcp" || !result.token.matches(Regex("mcp_[0-9a-f]{64}")) ||
+                    result.expiresAt <= now || result.expiresAt > session.expiresAt
+                ) {
+                    throw IOException("Invalid KaitHUB MCP credential")
+                }
+                result
+            }
+        }
 
     internal suspend fun revokeSession(session: KaitHubSession) = withContext(Dispatchers.IO) {
         val request = Request.Builder()

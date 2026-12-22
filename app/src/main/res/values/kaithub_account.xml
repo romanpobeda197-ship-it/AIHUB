@@ -22,4 +22,6 @@
   <string name="kaithub_account_error_local_session">KaitHUB could not open or save the account on this device.</string>
   <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
   <string name="kaithub_account_sign_in">Sign in to KaitHUB</string>
+  <string name="kaithub_account_core_memory">KaitHUB Core memory</string>
+  <string name="kaithub_account_core_memory_hint">Enable memory in assistant settings to use your private Core notes. Saves require confirmation.</string>
 </resources>

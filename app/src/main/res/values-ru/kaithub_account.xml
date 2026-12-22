@@ -22,4 +22,6 @@
   <string name="kaithub_account_error_local_session">Не удалось открыть хранилище аккаунта или сохранить сессию на телефоне.</string>
   <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
   <string name="kaithub_account_sign_in">Войти в KaitHUB</string>
+  <string name="kaithub_account_core_memory">Память KaitHUB Core</string>
+  <string name="kaithub_account_core_memory_hint">Включи память в настройках ассистента, чтобы работать с личными заметками Core. Запись требует подтверждения.</string>
 </resources>

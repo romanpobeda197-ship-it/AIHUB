@@ -37,10 +37,14 @@ internal class AccountLocalStore private constructor(
     private var graph: AccountChatGraph? = null
     private var retiring = false
 
-    suspend fun chatGraph(sessions: KaitHubSessionRepository, api: KaitHubAccountApi): AccountChatGraph =
+    suspend fun chatGraph(
+        sessions: KaitHubSessionRepository,
+        api: KaitHubAccountApi,
+        session: KaitHubSession?,
+    ): AccountChatGraph =
         graphMutex.withLock {
             check(!retiring) { "Account storage is no longer active" }
-            graph ?: AccountChatGraph(context, this, sessions, api).also { graph = it }
+            graph ?: AccountChatGraph(context, this, sessions, api, session).also { graph = it }
         }
 
     val settingsStore: SettingsStore by lazy {

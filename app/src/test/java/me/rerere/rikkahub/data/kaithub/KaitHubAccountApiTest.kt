@@ -103,6 +103,33 @@ class KaitHubAccountApiTest {
     }
 
     @Test
+    fun `Core MCP token is scoped and expires with its parent`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val parent = KaitHubSession(KAIT_HUB_CORE_ORIGIN, "parent-test-token", now + 300)
+        val child = "mcp_" + "a".repeat(64)
+        val api = KaitHubAccountApi(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("$KAIT_HUB_CORE_ORIGIN/api/v1/auth/mcp-token", request.url.toString())
+            assertEquals("POST", request.method)
+            assertEquals("Bearer parent-test-token", request.header("Authorization"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Test")
+                .body("""{"access_token":"$child","expires_at":${now + 60},"scope":"mcp"}""".toResponseBody())
+                .build()
+        }.build())
+        val issued = api.issueMcpCredential(parent)
+        assertEquals(child, issued.token)
+        assertEquals(now + 60, issued.expiresAt)
+        assertFalse(issued.toString().contains(child))
+        try {
+            api.issueMcpCredential(KaitHubSession(KAIT_HUB_CORE_ORIGIN, "parent-test-token", now + 30))
+            fail("Expected credential expiry rejection")
+        } catch (_: IOException) {
+            // A delegated token must not outlive its parent.
+        }
+    }
+
+    @Test
     fun `logout accepts revocation or an already invalid session`() = runTest {
         for (status in listOf(204, 401, 404)) {
             val api = KaitHubAccountApi(OkHttpClient.Builder().addInterceptor { chain ->

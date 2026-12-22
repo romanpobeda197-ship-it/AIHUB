@@ -130,6 +130,23 @@ class KaitHubSessionTest {
     }
 
     @Test
+    fun `expired account access closes storage and cannot issue a Core credential`() = runTest {
+        var now = 100L
+        val store = Store()
+        val repo = KaitHubSessionRepository({ profile }, store, storage) { now }
+        repo.acceptVerifiedSession(session)
+        assertSame(session, repo.sessionFor(profile.account.userId))
+        assertNull(repo.sessionFor("other-user"))
+        now = session.expiresAt
+        assertNull(repo.sessionFor(profile.account.userId))
+        repo.expireIfCurrent(session)
+        assertNull(repo.profile.value)
+        assertNull(repo.activeSession.value)
+        assertNull(store.value)
+        assertNull(storage.active)
+    }
+
+    @Test
     fun `a different account in the profile cannot be persisted`() = runTest {
         val store = Store()
         val repo = KaitHubSessionRepository({ profile }, store, storage) { 100 }
