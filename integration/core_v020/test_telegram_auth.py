@@ -65,10 +65,10 @@ class TelegramJwkClientTest(unittest.TestCase):
                 with patch.object(telegram_auth.urllib.request, "urlopen",
                                   return_value=_JwkResponse(data, encoding)) as fetch:
                     for _ in range(2):
-                        identity = telegram_auth.verify_telegram_id_token(
+                        identity = telegram_auth.verify_telegram_profile(
                             token, client_id="9245123430", expected_nonce="x" * 32, jwks_client=client,
                         )
-                        self.assertEqual(identity, "test-user")
+                        self.assertEqual(identity.subject, "test-user")
                 fetch.assert_called_once()
 
     def test_rejects_corrupt_and_oversized_compressed_responses(self):
@@ -140,13 +140,15 @@ class TelegramAuthTest(unittest.TestCase):
         self.assertEqual(params["scope"], ["openid profile"])
         return response.json(), params
 
-    def signed_token(self, nonce):
+    def signed_token(self, nonce, **profile):
         now = int(time.time())
-        return jwt.encode({
+        claims = {
             "iss": "https://oauth.telegram.org", "aud": "9245123430",
             "sub": "1234123412341234123", "id": 987654321,
             "nonce": nonce, "iat": now, "exp": now + 120,
-        }, self.private, algorithm="RS256")
+        }
+        claims.update(profile)
+        return jwt.encode(claims, self.private, algorithm="RS256")
 
     def core(self):
         source = Path(__file__).parent / "app" / "server_v020.py"
@@ -192,7 +194,8 @@ class TelegramAuthTest(unittest.TestCase):
 
     def test_startup_upgrades_existing_login_attempts(self):
         with closing(self.connect()) as db, db:
-            db.execute("ALTER TABLE telegram_login_attempts DROP COLUMN return_to_android")
+            for column in ("return_to_android", "telegram_display_name", "telegram_avatar_url"):
+                db.execute(f"ALTER TABLE telegram_login_attempts DROP COLUMN {column}")
             db.execute("""INSERT INTO telegram_login_attempts
                 (state, poll_hash, verifier, nonce, expires_at) VALUES ('old', 'old', 'old', 'old', ?)""",
                 (int(time.time()) + 300,))
@@ -200,8 +203,9 @@ class TelegramAuthTest(unittest.TestCase):
         telegram_auth.install_routes(_Routes(), self.connect)
         with closing(self.connect()) as db:
             self.assertEqual(db.execute(
-                "SELECT return_to_android FROM telegram_login_attempts WHERE state = 'old'"
-            ).fetchone(), (0,))
+                "SELECT return_to_android, telegram_display_name, telegram_avatar_url "
+                "FROM telegram_login_attempts WHERE state = 'old'"
+            ).fetchone(), (0, None, None))
 
     def test_verified_telegram_login_can_open_profile_on_new_core_database(self):
         server = self.core()
@@ -222,6 +226,46 @@ class TelegramAuthTest(unittest.TestCase):
             self.assertEqual(body["account"]["user_id"], issued.json()["user_id"])
             self.assertEqual(body["account"]["scope"], "account")
             self.assertEqual(body["usage"]["remaining"], server.usage.DEFAULT_DAILY_LIMIT)
+
+    def test_telegram_profile_is_only_returned_to_its_account(self):
+        server = self.core()
+        avatar = "https://cdn4.telesco.pe/file/test-photo.jpg"
+        with TestClient(server.app, base_url="http://127.0.0.1:8090") as client:
+            def sign_in(sub, **profile):
+                login = client.post(telegram_auth.START).json()
+                params = parse_qs(urlsplit(login["authorization_url"]).query)
+                signed = self.signed_token(params["nonce"][0], sub=sub, **profile)
+                with patch.object(telegram_auth, "_exchange_code", return_value=signed):
+                    callback = client.get(
+                        telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"},
+                    )
+                self.assertEqual(callback.status_code, 200)
+                self.assertNotIn(avatar, callback.text)
+                issued = client.post(telegram_auth.EXCHANGE, json={"poll_token": login["poll_token"]})
+                self.assertEqual(issued.status_code, 200)
+                return issued.json()
+
+            account_a = sign_in("sub-a", name="  Test   Name  ", picture=avatar)
+            account_b = sign_in("sub-b", preferred_username="test-b", picture="https://other.example/file/photo")
+            self.assertNotEqual(account_a["user_id"], account_b["user_id"])
+            self.assertEqual(client.get("/api/v1/me").status_code, 401)
+
+            def account(token):
+                response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+                self.assertEqual(response.status_code, 200)
+                return response.json()["account"]
+
+            profile_a = account(account_a["token"])
+            self.assertEqual(profile_a["display_name"], "Test Name")
+            self.assertEqual(profile_a["avatar_url"], avatar)
+            profile_b = account(account_b["token"])
+            self.assertEqual(profile_b["display_name"], "test-b")
+            self.assertIsNone(profile_b["avatar_url"])
+
+            renewed = sign_in("sub-a", name="Updated")
+            self.assertEqual(renewed["user_id"], account_a["user_id"])
+            self.assertEqual(account(renewed["token"])["display_name"], "Updated")
+            self.assertIsNone(account(renewed["token"])["avatar_url"])
 
     def test_wrong_nonce_never_grants_account_token(self):
         login, params = self.begin(android=True)

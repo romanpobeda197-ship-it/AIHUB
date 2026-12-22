@@ -12,9 +12,12 @@ signed ID-token verification, one-time state and nonce), then
 token). The browser URL and callback HTML contain no KaitHUB bearer token.
 When Android requests a return link, the confirmed callback tries to reopen
 KaitHUB and offers a button if the browser blocks it. The fixed return link
-contains no login data. A
-Telegram OIDC `sub` is used as the account identity; it may differ from the
-optional `profile.id` and may be longer than sixteen digits.
+contains no login data. Telegram OIDC `sub` is used as the account identity.
+It may differ from the optional `profile.id` and may be longer than sixteen
+digits. Core saves the display name and Telegram CDN avatar from the
+verified ID token after the app redeems the session. The account's
+authenticated `/api/v1/me` exposes those fields when available. Earlier
+accounts fill them on the next verified Telegram sign-in.
 
 Before enabling on the server:
 

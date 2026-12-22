@@ -6,6 +6,7 @@ import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -26,6 +27,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_TELEGRAM_RETURN_SCHEME
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.context.withKaitHubProfile
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
@@ -89,8 +93,13 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                 state.busy -> item { LinearProgressIndicator() }
                 accountProfile != null -> {
                     item {
+                        val display = LocalSettings.current.displaySetting.withKaitHubProfile(accountProfile.account)
+                        val name = display.userNickname.ifBlank { stringResource(R.string.user_default_name) }
                         CardGroup {
-                            item(headlineContent = { Text(accountProfile.account.username) })
+                            item(
+                                leadingContent = { UIAvatar(name, display.userAvatar, Modifier.size(44.dp)) },
+                                headlineContent = { Text(name) },
+                            )
                             item(
                                 headlineContent = { Text(stringResource(R.string.kaithub_account_tool_calls)) },
                                 supportingContent = {

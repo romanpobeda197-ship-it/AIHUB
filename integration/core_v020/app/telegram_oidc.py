@@ -7,6 +7,8 @@ Never accept a Telegram ID supplied directly by the Android client.
 
 import hmac
 import re
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import jwt
 
@@ -18,8 +20,44 @@ class InvalidTelegramIdentity(ValueError):
     pass
 
 
-def verify_telegram_id_token(id_token, *, client_id, expected_nonce, jwks_client):
-    """Return verified Telegram OIDC subject, or raise InvalidTelegramIdentity.
+@dataclass(frozen=True)
+class VerifiedTelegramProfile:
+    subject: str
+    display_name: str | None
+    avatar_url: str | None
+
+
+def _display_name(claims):
+    for key in ("name", "preferred_username"):
+        value = claims.get(key)
+        if isinstance(value, str):
+            name = " ".join(value.split())[:100].strip()
+            if name:
+                return name
+    return None
+
+
+def _avatar_url(value):
+    if not isinstance(value, str) or not 1 <= len(value) <= 2048:
+        return None
+    try:
+        url = urlsplit(value)
+        if (url.scheme == "https"
+                and re.fullmatch(r"(?:cdn[0-9]+\.)?telesco\.pe", url.hostname or "")
+                and url.port in (None, 443) and url.username is None and url.password is None
+                and url.path.startswith("/file/") and not url.fragment):
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def verify_telegram_id_token(id_token, **validation):
+    return verify_telegram_profile(id_token, **validation).subject
+
+
+def verify_telegram_profile(id_token, *, client_id, expected_nonce, jwks_client):
+    """Return profile data from a verified ID token or raise InvalidTelegramIdentity.
 
     jwks_client is a jwt.PyJWKClient bound to TELEGRAM_JWKS and cached for the
     process lifetime. Only the BotFather client ID belongs in the audience.
@@ -56,5 +94,5 @@ def verify_telegram_id_token(id_token, *, client_id, expected_nonce, jwks_client
     # Preserve it exactly; the optional profile id is not the account identity.
     if not isinstance(sub, str) or not 1 <= len(sub) <= 255 or not sub.isascii():
         raise InvalidTelegramIdentity("Invalid Telegram subject")
-    return sub
+    return VerifiedTelegramProfile(sub, _display_name(claims), _avatar_url(claims.get("picture")))
 

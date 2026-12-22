@@ -16,6 +16,8 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+private val telegramAvatarHost = Regex("(?:cdn[0-9]+\\.)?telesco\\.pe")
+
 @Serializable
 data class KaitHubProfile(val account: KaitHubAccount, val usage: KaitHubUsage)
 
@@ -25,7 +27,17 @@ data class KaitHubAccount(
     val username: String,
     val role: String,
     val scope: String,
-)
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") private val rawAvatarUrl: String? = null,
+) {
+    val avatarUrl: String?
+        get() = rawAvatarUrl?.takeIf { it.length <= 2048 }?.toHttpUrlOrNull()
+            ?.takeIf {
+                it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty() &&
+                    it.host.matches(telegramAvatarHost) &&
+                    it.encodedPath.startsWith("/file/") && it.fragment == null
+            }?.toString()
+}
 
 /** These are daily tool calls, not LLM tokens or a monetary balance. */
 @Serializable

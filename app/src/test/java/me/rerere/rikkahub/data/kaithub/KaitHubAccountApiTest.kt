@@ -1,6 +1,9 @@
 package me.rerere.rikkahub.data.kaithub
 
 import kotlinx.coroutines.test.runTest
+import me.rerere.rikkahub.data.datastore.DisplaySetting
+import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.ui.context.withKaitHubProfile
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -32,6 +35,25 @@ class KaitHubAccountApiTest {
         assertEquals("a", result.account.userId)
         assertEquals(98L, result.usage.remaining)
         assertEquals(86400L, result.usage.resetAt)
+    }
+
+    @Test
+    fun `Telegram profile fills only unset display preferences`() = runTest {
+        val picture = "https://cdn4.telesco.pe/file/photo.jpg"
+        val response = body.replace("\"scope\":\"account\"", """
+            "scope":"account","display_name":"Test Name","avatar_url":"$picture"
+        """.trimIndent())
+        val account = api(text = response).profile(session).account
+        val profileDisplay = DisplaySetting().withKaitHubProfile(account)
+        assertEquals("Test Name", profileDisplay.userNickname)
+        assertEquals(Avatar.Image(picture), profileDisplay.userAvatar)
+
+        val manual = DisplaySetting(userNickname = "Manual name", userAvatar = Avatar.Emoji("🙂"))
+        assertEquals(manual, manual.withKaitHubProfile(account))
+
+        val unexpected = api(text = response.replace(picture, "https://other.example/file/photo"))
+            .profile(session).account
+        assertEquals(Avatar.Dummy, DisplaySetting().withKaitHubProfile(unexpected).userAvatar)
     }
 
     @Test

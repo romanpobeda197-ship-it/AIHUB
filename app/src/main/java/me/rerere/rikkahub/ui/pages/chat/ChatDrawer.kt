@@ -82,7 +82,6 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Folder
@@ -93,7 +92,9 @@ import me.rerere.rikkahub.ui.components.ui.Greeting
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.components.ui.UpdateCard
 import androidx.compose.ui.draw.clip
+import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.rikkahub.ui.context.withKaitHubProfile
 import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.ui.toast.ToastType
 import me.rerere.rikkahub.ui.hooks.EditStateContent
@@ -118,6 +119,9 @@ fun ChatDrawerContent(
     val context = LocalContext.current
     val toaster = LocalToaster.current
     val repo = koinInject<ConversationRepository>()
+    val account = LocalKaitHubProfile.current
+    val display = settings.displaySetting.withKaitHubProfile(account)
+    val displayName = display.userNickname.ifBlank { stringResource(R.string.user_default_name) }
 
     val conversations = drawerVm.conversations.collectAsLazyPagingItems()
     val folders by drawerVm.folders.collectAsStateWithLifecycle()
@@ -196,7 +200,7 @@ fun ChatDrawerContent(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            KaitHubAccountButton(navController)
+            KaitHubAccountButton(navController, signedIn = account != null)
             if (updateChecksEnabled && !BuildConfig.IS_PLAY_STORE) {
                 UpdateCard(vm)
             }
@@ -217,8 +221,8 @@ fun ChatDrawerContent(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 UIAvatar(
-                    name = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) },
-                    value = settings.displaySetting.userAvatar,
+                    name = displayName,
+                    value = display.userAvatar,
                     onUpdate = { newAvatar ->
                         vm.updateSettings {
                             it.copy(
@@ -240,7 +244,7 @@ fun ChatDrawerContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) },
+                            text = displayName,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -742,10 +746,7 @@ fun ChatDrawerContent(
 }
 
 @Composable
-private fun KaitHubAccountButton(navController: Navigator) {
-    val sessions = koinInject<KaitHubSessionRepository>()
-    val profile by sessions.profile.collectAsStateWithLifecycle()
-    val signedIn = profile != null
+private fun KaitHubAccountButton(navController: Navigator, signedIn: Boolean) {
     FilledTonalButton(
         onClick = { navController.navigate(Screen.KaitHubAccount) { launchSingleTop = true } },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),

@@ -24,7 +24,7 @@ import jwt
 from starlette.responses import HTMLResponse, JSONResponse
 
 import registration
-from telegram_oidc import TELEGRAM_JWKS, InvalidTelegramIdentity, verify_telegram_id_token
+from telegram_oidc import TELEGRAM_JWKS, InvalidTelegramIdentity, verify_telegram_profile
 
 START = "/api/v1/auth/telegram/start"
 CALLBACK = "/api/v1/auth/telegram/callback"
@@ -127,6 +127,13 @@ def _exchange_code(code, verifier, client_id, client_secret, redirect_uri):
     return token
 
 
+def account_display_fields(db, user_id):
+    row = db.execute(
+        "SELECT display_name, avatar_url FROM telegram_account_profiles WHERE user_id = ?", (user_id,),
+    ).fetchone()
+    return {"display_name": row[0], "avatar_url": row[1]} if row else {}
+
+
 def install_routes(mcp, connect):
     """Install routes before the FastMCP ASGI application is created."""
     with closing(connect()) as db, db:
@@ -140,12 +147,26 @@ def install_routes(mcp, connect):
                 expires_at INTEGER NOT NULL,
                 claimed INTEGER NOT NULL DEFAULT 0,
                 telegram_subject TEXT,
-                return_to_android INTEGER NOT NULL DEFAULT 0
+                return_to_android INTEGER NOT NULL DEFAULT 0,
+                telegram_display_name TEXT,
+                telegram_avatar_url TEXT
             )
         """)
-        if not any(row[1] == "return_to_android" for row in
-                   db.execute("PRAGMA table_info(telegram_login_attempts)")):
-            db.execute("ALTER TABLE telegram_login_attempts ADD COLUMN return_to_android INTEGER NOT NULL DEFAULT 0")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(telegram_login_attempts)")}
+        for column, definition in (
+            ("return_to_android", "INTEGER NOT NULL DEFAULT 0"),
+            ("telegram_display_name", "TEXT"),
+            ("telegram_avatar_url", "TEXT"),
+        ):
+            if column not in columns:
+                db.execute(f"ALTER TABLE telegram_login_attempts ADD COLUMN {column} {definition}")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS telegram_account_profiles (
+                user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                display_name TEXT,
+                avatar_url TEXT
+            )
+        """)
     jwks = _TelegramJwkClient(
         TELEGRAM_JWKS, headers={"Accept-Encoding": "gzip, identity"}, timeout=5,
     )
@@ -213,8 +234,8 @@ def install_routes(mcp, connect):
                 _exchange_code, code, row[0], client_id, client_secret, origin + CALLBACK
             )
             phase = "id_token_verification"
-            subject = await asyncio.to_thread(
-                verify_telegram_id_token, id_token,
+            profile = await asyncio.to_thread(
+                verify_telegram_profile, id_token,
                 client_id=client_id, expected_nonce=row[1], jwks_client=jwks,
             )
         except (ValueError, InvalidTelegramIdentity, OSError, jwt.PyJWTError) as error:
@@ -228,9 +249,11 @@ def install_routes(mcp, connect):
 
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            updated = db.execute("""UPDATE telegram_login_attempts SET telegram_subject = ?
+            updated = db.execute("""UPDATE telegram_login_attempts
+                SET telegram_subject = ?, telegram_display_name = ?, telegram_avatar_url = ?
                 WHERE state = ? AND claimed = 1 AND telegram_subject IS NULL
-                AND expires_at > ?""", (subject, state, int(time.time()))).rowcount
+                AND expires_at > ?""",
+                (profile.subject, profile.display_name, profile.avatar_url, state, int(time.time()))).rowcount
         if not updated:
             return _json({"error": "Expired login attempt"}, 410)
         page = (
@@ -272,7 +295,8 @@ def install_routes(mcp, connect):
         now = int(time.time())
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("""SELECT state, telegram_subject FROM telegram_login_attempts
+            row = db.execute("""SELECT state, telegram_subject, telegram_display_name, telegram_avatar_url
+                FROM telegram_login_attempts
                 WHERE poll_hash = ? AND expires_at > ?""", (_digest(poll_secret), now)).fetchone()
             if row is None:
                 return _json({"error": "Expired login attempt"}, 410)
@@ -282,6 +306,10 @@ def install_routes(mcp, connect):
                 result = registration.login_verified_identity(db, "telegram", row[1])
             except PermissionError:
                 return _json({"error": "Account unavailable"}, 403)
+            db.execute("""INSERT INTO telegram_account_profiles (user_id, display_name, avatar_url)
+                VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
+                display_name = excluded.display_name, avatar_url = excluded.avatar_url""",
+                (result["user_id"], row[2], row[3]))
             db.execute("DELETE FROM telegram_login_attempts WHERE state = ?", (row[0],))
         return _json({"token": result["token"], "user_id": result["user_id"],
                       "expires_at": int(time.time()) + 2592000})

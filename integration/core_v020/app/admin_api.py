@@ -58,6 +58,9 @@ def install_routes(mcp, connect, get_token):
             except PermissionError:
                 return response({"error": "Unauthorized"}, 401)
 
+            if user["scope"] == "account":
+                from telegram_auth import account_display_fields
+                user.update(account_display_fields(db, user["user_id"]))
             return response({
                 "account": user,
                 "usage": usage.get_usage(db, token)

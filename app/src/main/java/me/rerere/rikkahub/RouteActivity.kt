@@ -84,6 +84,7 @@ import me.rerere.rikkahub.ui.components.ui.TTSController
 import me.rerere.rikkahub.ui.context.LocalASRState
 import me.rerere.rikkahub.ui.context.LocalChatDrawerStoreOwner
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalSharedTransitionScope
 import me.rerere.rikkahub.ui.context.LocalTTSState
@@ -371,6 +372,7 @@ class RouteActivity : ComponentActivity() {
         val mediaCreationRepository = koinInject<MediaCreationRepository>()
         val appScope = koinInject<AppScope>()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
+        val accountProfile by accountSessions.profile.collectAsStateWithLifecycle()
         val tts = rememberCustomTtsState()
         val asr = rememberCustomAsrState()
         val eventBus = koinInject<AppEventBus>()
@@ -435,6 +437,7 @@ class RouteActivity : ComponentActivity() {
                 LocalKaitHubAccountChat provides forAccount,
                 LocalSharedTransitionScope provides this,
                 LocalSettings provides settings,
+                LocalKaitHubProfile provides accountProfile?.account.takeIf { forAccount },
                 LocalToaster provides toastState,
                 LocalTTSState provides tts,
                 LocalASRState provides asr,
