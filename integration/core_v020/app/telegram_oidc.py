@@ -94,5 +94,10 @@ def verify_telegram_profile(id_token, *, client_id, expected_nonce, jwks_client)
     # Preserve it exactly; the optional profile id is not the account identity.
     if not isinstance(sub, str) or not 1 <= len(sub) <= 255 or not sub.isascii():
         raise InvalidTelegramIdentity("Invalid Telegram subject")
-    return VerifiedTelegramProfile(sub, _display_name(claims), _avatar_url(claims.get("picture")))
+    picture = claims.get("picture")
+    avatar_url = _avatar_url(picture)
+    # Only boolean diagnostics: never log a profile URL or the signed ID token.
+    print(f"TELEGRAM_PROFILE picture_present={'picture' in claims} "
+          f"picture_accepted={avatar_url is not None}", flush=True)
+    return VerifiedTelegramProfile(sub, _display_name(claims), avatar_url)
 
