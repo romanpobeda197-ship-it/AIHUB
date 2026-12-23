@@ -220,6 +220,8 @@
   <string name="cancel">Cancel</string>
   <string name="cancel_edit">Cancel Edit</string>
   <string name="chain_of_thought_collapse">Collapse</string>
+  <string name="chat_message_work_show">Show activity (%1$d)</string>
+  <string name="chat_message_work_hide">Hide activity (%1$d)</string>
   <string name="chain_of_thought_show_more_steps">Show %d more steps</string>
   <string name="chat_input_placeholder">Chat with AI</string>
   <string name="chat_input_unsupported_file_type">Unsupported file type: %s</string>

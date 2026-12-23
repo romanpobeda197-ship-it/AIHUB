@@ -218,6 +218,8 @@
   <string name="cancel">Отмена</string>
   <string name="cancel_edit">Отменить редактирование</string>
   <string name="chain_of_thought_collapse">Свернуть</string>
+  <string name="chat_message_work_show">Показать действия (%1$d)</string>
+  <string name="chat_message_work_hide">Скрыть действия (%1$d)</string>
   <string name="chain_of_thought_show_more_steps">Показать ещё %d шагов</string>
   <string name="chat_input_placeholder">Общайтесь с ИИ</string>
   <string name="chat_input_unsupported_file_type">Неподдерживаемый тип файла: %s</string>

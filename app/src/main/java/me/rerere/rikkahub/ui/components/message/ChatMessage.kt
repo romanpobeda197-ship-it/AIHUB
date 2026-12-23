@@ -363,10 +363,25 @@ private fun MessagePartsBlock(
                     } else {
                         maxOf(COLLAPSED_VISIBLE_STEPS, block.steps.size - firstPendingIndex)
                     }
-                    ChainOfThought(
+                    var showCompletedSteps by remember(block.steps.first()) { mutableStateOf(false) }
+                    val showWorkInProgress = loading || firstPendingIndex != -1
+                    if (!showWorkInProgress) {
+                        Text(
+                            text = stringResource(
+                                if (showCompletedSteps) R.string.chat_message_work_hide else R.string.chat_message_work_show,
+                                block.steps.size,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { showCompletedSteps = !showCompletedSteps }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (showWorkInProgress || showCompletedSteps) ChainOfThought(
                         modifier = Modifier.animateContentSize(),
                         steps = block.steps,
-                        collapsedVisibleCount = collapsedVisibleCount,
+                        collapsedVisibleCount = if (showWorkInProgress) collapsedVisibleCount else block.steps.size,
                         collapsedAdaptiveWidth = isReasoningOnlyBlock,
                         cardColors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
