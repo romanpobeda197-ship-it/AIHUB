@@ -55,13 +55,21 @@ class KaitHubCoreMemory internal constructor(
     internal fun tools(): List<Tool> = listOf(
         Tool(
             name = "kaithub_memory_search",
-            description = "Search the signed-in user's private KaitHUB Core memory. Use when the user asks what was remembered on another device.",
+            description = "Search this signed-in account's server-side KaitHUB Core memory. Use for explicit server, Core, or cross-device memory requests; local memory_read is a different store.",
+            systemPrompt = { _, _ ->
+                """
+                KaitHUB has separate local Markdown memory and server-side Core memory.
+                If the user explicitly asks to save, search, or recall server/Core/cross-device memory,
+                use kaithub_memory_save or kaithub_memory_search, never substitute local memory_* tools.
+                Only report a server memory result after the Core tool succeeds. If it fails, say so.
+                """.trimIndent()
+            },
             parameters = { inputSchema("query") },
             execute = { call("memory_search", it.jsonObject) },
         ),
         Tool(
             name = "kaithub_memory_save",
-            description = "Save a note to the signed-in user's KaitHUB Core memory when they ask to remember it across devices.",
+            description = "Save a note in this signed-in account's server-side KaitHUB Core memory when explicitly asked for server, Core, or cross-device memory. Local memory_write is a different store.",
             parameters = { inputSchema("content") },
             needsApproval = { true },
             execute = { call("memory_save", it.jsonObject) },

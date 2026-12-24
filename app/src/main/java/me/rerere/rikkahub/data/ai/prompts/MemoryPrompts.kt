@@ -81,6 +81,7 @@ private val MEMORY_SYSTEM_RULES = """
 
     ## When to read
 
+    - If the user explicitly asks about KaitHUB Core, server, or cross-device memory and kaithub_memory_search is available, use that server tool. Local memory_read cannot verify server content.
     - If a question touches the user's own world (their projects, plans, people they have mentioned, a decision they are weighing) and the listing has a file whose description is relevant, call memory_read before answering. When you need several files, pass all the paths in one call.
     - Do not read for general questions anyone might ask (technical concepts, common knowledge), even when a file's topic is close.
     - Before saying "I don't know anything about X", you must have read the files that could be relevant.
@@ -101,6 +102,7 @@ private val MEMORY_SYSTEM_RULES = """
 
     - By default, do not write during the conversation. A background process organizes memory automatically once the conversation pauses.
     - Exception: when the user explicitly asks you to remember / save / update / forget something, do it with the tools in this turn.
+      - If they explicitly specify KaitHUB Core, server, or cross-device memory and kaithub_memory_save is available, use that server tool instead of local memory_write or memory_append.
       - Before modifying an existing file, call memory_read and pass the returned version as if_version.
       - Use memory_str_replace or memory_append for small changes; create a file with memory_write and if_version="new".
       - "Forget" means deleting the whole line (pass an empty new_str), not rewriting it as "used to like X". Also delete other lines that were derived from the deleted fact.
