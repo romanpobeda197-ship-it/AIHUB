@@ -1,9 +1,12 @@
+import json
 import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import httpx
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
@@ -11,6 +14,7 @@ from starlette.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parent / "app"))
 import admin_api
 import auth
+import model_gateway
 import tool_registry
 
 
@@ -132,6 +136,85 @@ class ModelCatalogTest(unittest.TestCase):
         catalog = self.call("b", "GET", "/api/v1/models").json()
         self.assertEqual(catalog["default_id"], None)
         self.assertEqual(catalog["models"], [])
+
+    def enable_chat_model(self):
+        route = "/api/v1/admin/control"
+        self.assertEqual(self.call("admin", "POST", route, json={
+            "action": "model_upsert", "id": "test-model", "name": "Test",
+            "protocol": "openai_chat", "enabled": True, "expected_revision": 0,
+        }).status_code, 200)
+        self.assertEqual(self.call("admin", "POST", route, json={
+            "action": "model_default", "id": "test-model", "expected_revision": 1,
+        }).status_code, 200)
+
+    def test_gateway_streams_function_calls_with_server_key_and_checks_catalog(self):
+        self.enable_chat_model()
+        requests = []
+        stream = b'data: {"choices":[{"delta":{"tool_calls":[]}}]}\n\ndata: [DONE]\n\n'
+
+        def provider(request):
+            requests.append(request)
+            return httpx.Response(200, content=stream, headers={"Content-Type": "text/event-stream"})
+
+        payload = {
+            "stream": True,
+            "max_tokens": 9999,
+            "messages": [
+                {"role": "assistant", "tool_calls": [{"id": "call", "type": "function",
+                  "function": {"name": "memory_search", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "call", "content": "result"},
+            ],
+            "tools": [{"type": "function", "function": {"name": "memory_search", "parameters": {}}}],
+        }
+        route = model_gateway.CHAT_PATH
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
+            model_gateway, "_provider_client",
+            side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
+        ):
+            self.assertEqual(self.call(None, "POST", route, json=payload).status_code, 401)
+            self.assertEqual(self.call("mcp", "POST", route, json=payload).status_code, 403)
+            self.assertEqual(self.call("b", "POST", route, json=dict(payload, model="other")).status_code, 404)
+            self.assertEqual(self.call("b", "POST", route, json=dict(payload, n=5)).status_code, 400)
+            result = self.call("b", "POST", route, json=payload)
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.content, stream)
+        self.assertEqual(len(requests), 1)
+        request = requests[0]
+        self.assertEqual(str(request.url), model_gateway.UPSTREAM_URL)
+        self.assertEqual(request.headers["Authorization"], "Bearer test-provider-key")
+        body = json.loads(request.content)
+        self.assertEqual(body["model"], "test-model")
+        self.assertEqual(body["max_tokens"], model_gateway.MAX_OUTPUT_TOKENS)
+        self.assertEqual(body["tools"], payload["tools"])
+        self.assertEqual(body["messages"], payload["messages"])
+
+    def test_failed_provider_call_counts_and_limits_are_per_account_and_shared(self):
+        self.enable_chat_model()
+        payload = {"messages": [{"role": "user", "content": "hello"}]}
+        route = model_gateway.CHAT_PATH
+        attempts = 0
+
+        def provider(request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                return httpx.Response(302, headers={"Location": "https://example.invalid"})
+            return httpx.Response(200, json={"choices": []})
+
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": ""}):
+            self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 503)
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.multiple(
+            model_gateway, ACCOUNT_DAILY_LIMIT=1, GLOBAL_DAILY_LIMIT=2,
+        ), patch.object(
+            model_gateway, "_provider_client",
+            side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
+        ):
+            self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 502)
+            self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 429)
+            self.assertEqual(self.call("b", "POST", route, json=payload).json(), {"choices": []})
+            self.assertEqual(self.call("admin", "POST", route, json=payload).status_code, 429)
+        self.assertEqual(attempts, 2)
 
 
 if __name__ == "__main__":

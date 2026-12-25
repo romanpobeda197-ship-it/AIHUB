@@ -6,6 +6,7 @@ from starlette.responses import JSONResponse, Response
 
 import auth
 import model_catalog
+import model_gateway
 import tool_registry as registry
 import usage
 
@@ -23,6 +24,7 @@ def install_routes(mcp, connect, get_token):
         auth.init_session_mcp_schema(db)
         usage.init_schema(db)
         model_catalog.init_schema(db)
+    model_gateway.install_routes(mcp, connect, get_token)
 
     @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
     async def mcp_token(request):
