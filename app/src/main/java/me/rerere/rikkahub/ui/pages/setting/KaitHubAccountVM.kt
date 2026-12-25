@@ -93,13 +93,17 @@ internal class KaitHubAccountVM(
     }
 
     private suspend fun awaitTelegram(attempt: TelegramLoginAttempt): TelegramLoginResult {
-        var successiveFailures = 0
+        var connectionInterrupted = false
         while (true) {
-            delay(2_000)
+            // The outer login deadline still limits the whole attempt to Telegram's TTL.
+            delay(if (connectionInterrupted) 10_000L else 2_000L)
             val result = try {
-                api.exchangeTelegramLogin(attempt).also { successiveFailures = 0 }
+                api.exchangeTelegramLogin(attempt).also { connectionInterrupted = false }
             } catch (error: Exception) {
-                if (!error.isTemporaryPollFailure() || ++successiveFailures >= 3) throw error
+                if (!error.isTemporaryPollFailure()) throw error
+                // Mobile networks can drop during the browser hand-off. Keep the
+                // one-time login attempt alive, but back off while offline.
+                connectionInterrupted = true
                 continue
             }
             if (result != null) return result
