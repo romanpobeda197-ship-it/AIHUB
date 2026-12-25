@@ -161,6 +161,19 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         }
     }
 
+    internal suspend fun modelCatalog(session: KaitHubSession): KaitHubModelCatalog = withContext(Dispatchers.IO) {
+        require(session.server == core) { "Unexpected KaitHUB server" }
+        val request = Request.Builder()
+            .url(core.newBuilder().addPathSegments("api/v1/models").build())
+            .header("Authorization", "Bearer ${session.token}")
+            .header("Accept", "application/json")
+            .build()
+        client.newCall(request).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            decode<KaitHubModelCatalog>(response)
+        }
+    }
+
     internal suspend fun issueMcpCredential(session: KaitHubSession): KaitHubMcpCredential =
         withContext(Dispatchers.IO) {
             require(session.server == core) { "Unexpected KaitHUB server" }

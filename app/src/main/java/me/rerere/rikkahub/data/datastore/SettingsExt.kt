@@ -8,7 +8,17 @@ import me.rerere.tts.provider.TTSProviderSetting
 import kotlin.uuid.Uuid
 
 /** 所有提供商都还没有添加模型，视为尚未完成配置。 */
-fun Settings.isNotConfigured() = providers.all { it.models.isEmpty() }
+fun Settings.isNotConfigured() = chatProviders.all { it.models.isEmpty() }
+
+internal val Settings.chatProviders: List<ProviderSetting>
+    get() = providers + listOfNotNull(sharedChatProvider)
+
+internal fun Settings.findChatModelById(id: Uuid?): Model? =
+    id?.let { chatProviders.findModelById(it) }
+
+internal fun Settings.resolveChatModel(assistantModelId: Uuid?): Model? =
+    findChatModelById(assistantModelId ?: chatModelId)
+        ?: findChatModelById(sharedChatDefaultId)
 
 /**
  * 按 ID 查找模型。
@@ -39,7 +49,7 @@ fun List<ProviderSetting>.findModelById(uuid: Uuid): Model? {
  * 已持久化的会话有自己的配置快照，应改用 [me.rerere.rikkahub.data.model.getChatModelOf]。
  */
 fun Settings.getCurrentChatModel(): Model? {
-    return findModelById(this.getCurrentAssistant().chatModelId ?: this.chatModelId)
+    return resolveChatModel(getCurrentAssistant().chatModelId)
 }
 
 /**

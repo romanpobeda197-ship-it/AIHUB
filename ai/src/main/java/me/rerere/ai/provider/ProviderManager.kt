@@ -16,6 +16,7 @@ class ProviderManager(
     client: OkHttpClient,
     context: Context,
     accountCredentials: AccountCredentialProvider,
+    private val openAIOverride: ((ProviderSetting.OpenAI) -> Provider<ProviderSetting.OpenAI>?)? = null,
 ) {
     // 存储已注册的Provider实例
     private val providers = mutableMapOf<String, Provider<*>>()
@@ -60,7 +61,7 @@ class ProviderManager(
     fun <T : ProviderSetting> getProviderByType(setting: T): Provider<T> {
         @Suppress("UNCHECKED_CAST")
         return when (setting) {
-            is ProviderSetting.OpenAI -> getProvider("openai")
+            is ProviderSetting.OpenAI -> openAIOverride?.invoke(setting) ?: getProvider("openai")
             is ProviderSetting.Google -> getProvider("google")
             is ProviderSetting.Claude -> getProvider("claude")
             is ProviderSetting.ChatGPT -> getProvider("chatgpt")

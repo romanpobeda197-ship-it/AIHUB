@@ -86,6 +86,7 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.kaithub.isKaitHubSharedProvider
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
@@ -674,37 +675,39 @@ private fun ColumnScope.ModelList(
                         onDismiss()
                     },
                     tail = {
-                        IconButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    // 按最新设置判断是否已收藏，连点时界面上的 favorite 还没刷新，会重复追加
-                                    settingsStore.update { settings ->
-                                        if (model.id in settings.favoriteModels) {
-                                            settings.copy(
-                                                favoriteModels = settings.favoriteModels.filter { it != model.id }
-                                            )
-                                        } else {
-                                            settings.copy(
-                                                favoriteModels = settings.favoriteModels + model.id
-                                            )
+                        if (!providerSetting.isKaitHubSharedProvider()) {
+                            IconButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        // 按最新设置判断是否已收藏，连点时界面上的 favorite 还没刷新，会重复追加
+                                        settingsStore.update { settings ->
+                                            if (model.id in settings.favoriteModels) {
+                                                settings.copy(
+                                                    favoriteModels = settings.favoriteModels.filter { it != model.id }
+                                                )
+                                            } else {
+                                                settings.copy(
+                                                    favoriteModels = settings.favoriteModels + model.id
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        ) {
-                            if (favorite) {
-                                Icon(
-                                    HeartIcon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = HugeIcons.Favourite,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            ) {
+                                if (favorite) {
+                                    Icon(
+                                        HeartIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = HugeIcons.Favourite,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -795,13 +798,11 @@ private fun ModelItem(
                     .weight(1f)
                     .combinedClickable(
                         enabled = true,
-                        onLongClick = {
-                            onDismiss()
-                            navController.navigate(
-                                Screen.SettingProviderDetail(
-                                    providerSetting.id.toString()
-                                )
-                            )
+                        onLongClick = if (providerSetting.isKaitHubSharedProvider()) null else {
+                            {
+                                onDismiss()
+                                navController.navigate(Screen.SettingProviderDetail(providerSetting.id.toString()))
+                            }
                         },
                         onClick = { onSelect(model) },
                         interactionSource = interactionSource,

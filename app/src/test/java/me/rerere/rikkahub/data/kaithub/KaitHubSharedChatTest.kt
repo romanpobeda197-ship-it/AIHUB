@@ -1,0 +1,64 @@
+package me.rerere.rikkahub.data.kaithub
+
+import kotlinx.coroutines.test.runTest
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.ConversationConfig
+import me.rerere.rikkahub.data.model.getChatModelOf
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import kotlin.uuid.Uuid
+
+class KaitHubSharedChatTest {
+    @Test
+    fun `account fetches only supported shared chat models with stable IDs`() = runTest {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("$KAIT_HUB_CORE_ORIGIN/api/v1/models", request.url.toString())
+            assertEquals("Bearer test-session", request.header("Authorization"))
+            val body = """
+                {"revision":2,"default_id":"shared","models":[
+                    {"id":"shared","name":"Shared","provider":"teamorouter","protocol":"openai_chat","enabled":true},
+                    {"id":"off","name":"Off","provider":"teamorouter","protocol":"openai_chat","enabled":false},
+                    {"id":"native","name":"Native","provider":"teamorouter","protocol":"anthropic_messages","enabled":true}]}
+            """.trimIndent()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val api = KaitHubAccountApi(client)
+        val session = KaitHubSession(KAIT_HUB_CORE_ORIGIN, "test-session", Long.MAX_VALUE)
+        val catalog = api.modelCatalog(session)
+        val provider = requireNotNull(catalog.chatProvider())
+        val model = provider.models.single()
+        assertEquals(catalog.defaultId, model.modelId)
+        assertEquals(catalog.chatProvider()?.models?.single()?.id, model.id)
+        assertEquals("", provider.apiKey)
+    }
+
+    @Test
+    fun `shared default fills empty chat but keeps configured and pinned models`() {
+        val catalog = KaitHubModelCatalog("shared", listOf(
+            KaitHubCatalogModel("shared", "Shared", "teamorouter", "openai_chat", enabled = true),
+        ))
+        val shared = requireNotNull(catalog.chatProvider())
+        val coreModel = shared.models.single()
+        val local = Model(modelId = "local")
+        val chat = Conversation.ofId(Uuid.random())
+        val empty = Settings(providers = listOf(ProviderSetting.OpenAI(models = listOf(local))))
+        val connected = empty.copy(sharedChatProvider = shared, sharedChatDefaultId = coreModel.id)
+
+        assertNull(empty.getChatModelOf(chat))
+        assertEquals(coreModel, connected.getChatModelOf(chat))
+        assertEquals(local, connected.copy(chatModelId = local.id).getChatModelOf(chat))
+        val pinned = chat.copy(config = ConversationConfig(chatModelId = coreModel.id))
+        assertEquals(coreModel, connected.copy(chatModelId = local.id).getChatModelOf(pinned))
+        assertEquals(local, empty.copy(chatModelId = local.id).getChatModelOf(pinned))
+    }
+}
