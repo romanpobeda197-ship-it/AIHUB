@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.kaithub
 import kotlinx.coroutines.test.runTest
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.data.ai.resolveConversationMetaModel
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
@@ -60,5 +61,27 @@ class KaitHubSharedChatTest {
         val pinned = chat.copy(config = ConversationConfig(chatModelId = coreModel.id))
         assertEquals(coreModel, connected.copy(chatModelId = local.id).getChatModelOf(pinned))
         assertEquals(local, empty.copy(chatModelId = local.id).getChatModelOf(pinned))
+    }
+
+    @Test
+    fun `automatic title and suggestions use Core only for Core chats without a fast model`() {
+        val catalog = KaitHubModelCatalog("shared", listOf(
+            KaitHubCatalogModel("shared", "Shared", "teamorouter", "openai_chat", enabled = true),
+        ))
+        val shared = requireNotNull(catalog.chatProvider())
+        val coreModel = shared.models.single()
+        val local = Model(modelId = "local")
+        val chat = Conversation.ofId(Uuid.random())
+        val connected = Settings(
+            providers = listOf(ProviderSetting.OpenAI(models = listOf(local))),
+            sharedChatProvider = shared,
+            sharedChatDefaultId = coreModel.id,
+        )
+
+        assertEquals(coreModel, connected.resolveConversationMetaModel(chat))
+        assertEquals(local, connected.copy(fastModelId = local.id).resolveConversationMetaModel(chat))
+        assertNull(connected.copy(chatModelId = local.id).resolveConversationMetaModel(chat))
+        val pinnedLocal = chat.copy(config = ConversationConfig(chatModelId = local.id))
+        assertNull(connected.resolveConversationMetaModel(pinnedLocal))
     }
 }
