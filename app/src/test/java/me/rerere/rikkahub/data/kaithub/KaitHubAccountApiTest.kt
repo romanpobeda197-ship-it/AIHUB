@@ -176,4 +176,45 @@ class KaitHubAccountApiTest {
             }
         }
     }
+
+    @Test
+    fun `model management carries the observed revision and surfaces conflicts`() = runTest {
+        val adminSession = KaitHubSession(KAIT_HUB_CORE_ORIGIN, "test-admin-session", Long.MAX_VALUE)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("Bearer test-admin-session", request.header("Authorization"))
+            val body: String
+            val status: Int
+            when (request.method) {
+                "GET" -> {
+                    assertEquals("/api/v1/admin/models", request.url.encodedPath)
+                    body = """{"revision":7,"default_id":null,"models":[]}"""
+                    status = 200
+                }
+                "POST" -> {
+                    assertEquals("/api/v1/admin/control", request.url.encodedPath)
+                    val requestBody = Buffer().also { request.body?.writeTo(it) }.readUtf8()
+                    assertEquals(
+                        """{"id":"test-model","expected_revision":7,"action":"model_upsert","name":"Test","protocol":"openai_chat","enabled":false}""",
+                        requestBody,
+                    )
+                    body = """{"error":"Catalog changed"}"""
+                    status = 409
+                }
+                else -> error("Unexpected request method")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(status).message("Test").body(body.toResponseBody()).build()
+        }.build()
+        val accountApi = KaitHubAccountApi(client)
+        val revision = accountApi.modelCatalog(adminSession, admin = true).revision
+        assertEquals(7L, revision)
+        try {
+            accountApi.updateModelCatalog(adminSession, revision, KaitHubModelCatalogEdit.Add("test-model", "Test"))
+            fail("Expected revision conflict")
+        } catch (error: KaitHubHttpException) {
+            assertEquals(409, error.status)
+        }
+        assertEquals(0L, accountApi.catalogUpdates.value)
+    }
 }

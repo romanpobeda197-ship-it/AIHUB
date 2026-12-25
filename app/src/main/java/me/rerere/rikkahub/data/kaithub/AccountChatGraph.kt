@@ -59,7 +59,7 @@ internal class AccountChatGraph(
         koin.getOrNull<KaitHubSharedChat>()?.let { sharedChat ->
             scope.launch {
                 ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    sharedChat.refresh(store.settingsStore)
+                    api.catalogUpdates.collect { sharedChat.refresh(store.settingsStore) }
                 }
             }
         }

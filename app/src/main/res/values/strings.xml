@@ -1938,4 +1938,12 @@
   <string name="quick_start_page_deepseek_configure">Set up DeepSeek</string>
   <string name="setting_page_quick_start">Quick Start</string>
   <string name="setting_page_quick_start_desc">Set up providers and models step by step, or migrate from DeepSeek</string>
+  <string name="kaithub_account_id">Account ID</string>
+  <string name="kaithub_admin_models">Manage shared models</string>
+  <string name="kaithub_admin_model_default">Default model</string>
+  <string name="kaithub_admin_model_set_default">Make default</string>
+  <string name="kaithub_admin_model_add">Add model</string>
+  <string name="kaithub_admin_model_denied">Administrator access is required.</string>
+  <string name="kaithub_admin_model_conflict">The catalog has changed. Reload it and try again.</string>
+  <string name="kaithub_admin_model_error">Could not load or update shared models.</string>
 </resources>

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
@@ -18,6 +20,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +44,26 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val accountProfile = profile
+    var showModels by remember(accountProfile?.account?.userId) { mutableStateOf(false) }
+    var showAccountId by remember(accountProfile?.account?.userId) { mutableStateOf(false) }
+    val admin = accountProfile?.account?.takeIf { it.role == "admin" }
+    if (showModels && admin != null) {
+        KaitHubModelAdminDialog(
+            userId = admin.userId,
+            vm = vm,
+            onDismiss = { showModels = false },
+        )
+    }
+    if (showAccountId && accountProfile != null) {
+        AlertDialog(
+            onDismissRequest = { showAccountId = false },
+            title = { Text(stringResource(R.string.kaithub_account_id)) },
+            text = { SelectionContainer { Text(accountProfile.account.userId) } },
+            confirmButton = {
+                TextButton(onClick = { showAccountId = false }) { Text(stringResource(android.R.string.ok)) }
+            },
+        )
+    }
 
     val browserLauncher = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
         // The tab result only returns the UI. Core verifies the account through polling.
@@ -97,7 +122,9 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                         val name = display.userNickname.ifBlank { stringResource(R.string.user_default_name) }
                         CardGroup {
                             item(
+                                onClick = { showAccountId = true },
                                 leadingContent = { UIAvatar(name, display.userAvatar, Modifier.size(44.dp)) },
+                                supportingContent = { Text(stringResource(R.string.kaithub_account_id)) },
                                 headlineContent = { Text(name) },
                             )
                             item(
@@ -114,6 +141,16 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                                     ))
                                 },
                             )
+                        }
+                    }
+                    if (accountProfile.account.role == "admin") {
+                        item {
+                            CardGroup {
+                                item(
+                                    onClick = { showModels = true },
+                                    headlineContent = { Text(stringResource(R.string.kaithub_admin_models)) },
+                                )
+                            }
                         }
                     }
                 }

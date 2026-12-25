@@ -19,7 +19,7 @@ import kotlin.uuid.Uuid
 private val sharedProviderId = Uuid.parse("163b86c7-0572-4c49-ba50-aeb04bb6759f")
 private const val chatBaseUrl = "$KAIT_HUB_CORE_ORIGIN/api/v1/models"
 private val chatEndpoint = "$chatBaseUrl/chat/completions".toHttpUrl()
-private val modelIdPattern = Regex("[A-Za-z0-9][A-Za-z0-9._/-]{0,95}")
+internal val modelIdPattern = Regex("[A-Za-z0-9][A-Za-z0-9._/-]{0,95}")
 
 internal fun ProviderSetting.isKaitHubSharedProvider() = id == sharedProviderId
 
@@ -27,6 +27,7 @@ internal fun ProviderSetting.isKaitHubSharedProvider() = id == sharedProviderId
 internal data class KaitHubModelCatalog(
     @SerialName("default_id") val defaultId: String?,
     val models: List<KaitHubCatalogModel>,
+    val revision: Long = 0,
 ) {
     fun chatProvider(): ProviderSetting.OpenAI? {
         val supported = models.asSequence()
@@ -64,6 +65,14 @@ internal data class KaitHubCatalogModel(
     val protocol: String,
     val enabled: Boolean,
 )
+
+internal sealed interface KaitHubModelCatalogEdit {
+    val id: String
+
+    data class Add(override val id: String, val name: String) : KaitHubModelCatalogEdit
+    data class Enabled(override val id: String, val enabled: Boolean) : KaitHubModelCatalogEdit
+    data class Default(override val id: String) : KaitHubModelCatalogEdit
+}
 
 /** Only the dedicated client has access to the bearer token for shared chat. */
 internal class KaitHubSharedChat(

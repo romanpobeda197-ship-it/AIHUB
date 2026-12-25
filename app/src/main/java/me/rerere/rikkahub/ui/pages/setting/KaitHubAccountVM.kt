@@ -17,6 +17,8 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
 import me.rerere.rikkahub.data.kaithub.KaitHubLocalSessionException
+import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalogEdit
+import me.rerere.rikkahub.data.kaithub.KaitHubSession
 import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.kaithub.TelegramLoginAttempt
 import me.rerere.rikkahub.data.kaithub.TelegramLoginResult
@@ -90,6 +92,18 @@ internal class KaitHubAccountVM(
     fun signOutLocally() = runOperation(R.string.kaithub_account_error_logout) {
         sessions.clearLocalSession()
         mutableState.update { it.copy(restored = true) }
+    }
+
+    suspend fun adminModelCatalog(userId: String) =
+        api.modelCatalog(requireAdminSession(userId), admin = true)
+
+    suspend fun updateAdminCatalog(userId: String, expectedRevision: Long, edit: KaitHubModelCatalogEdit) =
+        api.updateModelCatalog(requireAdminSession(userId), expectedRevision, edit)
+
+    private suspend fun requireAdminSession(userId: String): KaitHubSession {
+        val account = profile.value?.account
+        if (account == null || account.userId != userId || account.role != "admin") throw KaitHubHttpException(403)
+        return sessions.sessionFor(userId) ?: throw KaitHubHttpException(401)
     }
 
     private suspend fun acceptVerifiedAfterTelegram(result: TelegramLoginResult) {

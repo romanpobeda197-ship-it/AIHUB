@@ -1938,4 +1938,12 @@
   <string name="setting_page_preferences_notification_battery_optimization">Игнорировать оптимизацию батареи</string>
   <string name="setting_page_preferences_notification_battery_optimization_on">Разрешено. Система реже останавливает фоновую генерацию</string>
   <string name="setting_page_preferences_notification_battery_optimization_off">Не разрешено. Система может останавливать генерацию в фоне для экономии заряда батареи</string>
+  <string name="kaithub_account_id">ID аккаунта</string>
+  <string name="kaithub_admin_models">Управление общими моделями</string>
+  <string name="kaithub_admin_model_default">Модель по умолчанию</string>
+  <string name="kaithub_admin_model_set_default">Сделать моделью по умолчанию</string>
+  <string name="kaithub_admin_model_add">Добавить модель</string>
+  <string name="kaithub_admin_model_denied">Нужны права администратора.</string>
+  <string name="kaithub_admin_model_conflict">Каталог изменился. Обновите список и повторите действие.</string>
+  <string name="kaithub_admin_model_error">Не удалось загрузить или изменить общие модели.</string>
 </resources>
