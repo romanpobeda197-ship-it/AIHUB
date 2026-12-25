@@ -35,6 +35,7 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.db.dao.MemoryConsolidationDAO
 import me.rerere.rikkahub.data.db.entity.MemoryConsolidationEntity
+import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MemoryFile
@@ -75,11 +76,13 @@ class MemoryConsolidator(
     private val conversationRepo: ConversationRepository,
     private val consolidationDao: MemoryConsolidationDAO,
     private val settingsStore: SettingsStore,
+    private val coreMemory: KaitHubCoreMemory? = null,
 ) : MemoryConsolidationWorker {
 
     override suspend fun pendingOf(conversation: Conversation): PendingMemoryConversation? =
         withContext(Dispatchers.IO) {
-            val assistant = settingsStore.awaitLoaded().getAssistantById(conversation.assistantId)
+            val settings = settingsStore.awaitLoaded()
+            val assistant = settings.getAssistantById(conversation.assistantId)
                 ?.takeIf { it.enableMemory } ?: return@withContext null
             val pending = loadPendingTurns(conversation)
             if (pending.turns.isEmpty()) {
@@ -89,7 +92,7 @@ class MemoryConsolidator(
                     conversationId = conversation.id,
                     memoryId = assistant.memoryId,
                     turns = pending.totalTurns,
-                    automatic = assistant.autoConsolidateMemory,
+                    automatic = assistant.autoConsolidateMemory || coreConsent(settings, assistant, conversation) != null,
                 )
             }
         }
@@ -166,12 +169,25 @@ class MemoryConsolidator(
                 if (pending.turns.isEmpty()) null else Batch(conversation, pending)
             }
             .withinTranscriptBudget()
+        val (coreBatches, localBatches) = batches.partition { batch ->
+            val assistant = settings.getAssistantById(batch.conversation.assistantId)
+            assistant != null && coreConsent(settings, assistant, batch.conversation) != null
+        }
+        val coreAdvanced = organizeCoreBatches(settings, coreBatches)
         val files = memoryRepository.getFiles(memoryId)
         // 没有新的轮次时，只有手动清理且记忆库里有东西才值得调用模型
-        if (batches.isEmpty() && (!fullReview || files.isEmpty())) return null
+        if (localBatches.isEmpty() && (!fullReview || files.isEmpty())) {
+            if (coreAdvanced.isEmpty()) return null
+            return MemoryConsolidationRun(
+                memoryId = memoryId,
+                finishedAt = System.currentTimeMillis(),
+                fullReview = fullReview,
+                advancedConversations = coreAdvanced.toSet(),
+            )
+        }
 
         val (model, reasoningLevel) = settings.consolidationModel(
-            batches.firstOrNull()?.conversation,
+            localBatches.firstOrNull()?.conversation,
             assistants.first()
         )
             ?: error("No model available")
@@ -203,7 +219,7 @@ class MemoryConsolidator(
                     UIMessage.user(
                         buildMemoryConsolidationInput(
                             files = files,
-                            conversations = batches.map { it.input },
+                            conversations = localBatches.map { it.input },
                         )
                     )
                 ),
@@ -219,7 +235,7 @@ class MemoryConsolidator(
         }
 
         // 生成中途失败会抛出，走不到这里：进度不推进，下次连同新的轮次一起重试
-        val advanced = batches.filter { batch ->
+        val advanced = localBatches.filter { batch ->
             batch.pending.consolidatedThrough?.let { advance(batch.conversation.id, it) } == true
         }
 
@@ -235,8 +251,58 @@ class MemoryConsolidator(
             changedPaths = touched.filter { it in remaining },
             deletedPaths = touched.filterNot { it in remaining },
             titles = touched.mapNotNull { path -> remaining[path]?.let { path to it.title } }.toMap(),
-            advancedConversations = advanced.map { it.conversation.id }.toSet(),
+            advancedConversations = (advanced.map { it.conversation.id } + coreAdvanced).toSet(),
         )
+    }
+
+    private fun coreConsent(settings: Settings, assistant: Assistant, conversation: Conversation): Long? {
+        if (coreMemory == null || !assistant.enableMemory) return null
+        val chatModel = settings.getChatModelOf(conversation) ?: return null
+        if (settings.sharedChatProvider?.models?.any { it.id == chatModel.id } != true) return null
+        return settings.coreAutoMemorySince[assistant.id.toString()]
+    }
+
+    private suspend fun organizeCoreBatches(settings: Settings, batches: List<Batch>): List<Uuid> {
+        val memory = coreMemory ?: return emptyList()
+        if (batches.isEmpty()) return emptyList()
+        val provider = requireNotNull(settings.sharedChatProvider)
+        val model = provider.models.firstOrNull { it.id == settings.sharedChatDefaultId } ?: provider.models.first()
+        val snippets = batches.flatMap { batch ->
+            val assistant = requireNotNull(settings.getAssistantById(batch.conversation.assistantId))
+            val consent = requireNotNull(settings.coreAutoMemorySince[assistant.id.toString()])
+            batch.pending.turns.mapNotNull { turn ->
+                val userMessage = turn.userMessage
+                val sent = userMessage.createdAt.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+                if (sent < consent || userMessage.isSynthetic) return@mapNotNull null
+                coreMemorySnippet(userMessage.toText())?.let { CoreMemorySnippet(it, assistant.id, consent) }
+            }
+        }
+        if (snippets.isNotEmpty()) {
+            val result = usageRecorder.wrap(
+                providerManager.getProviderByType(provider),
+                UsageTag(UsageSource.MEMORY),
+            ).generateText(
+                providerSetting = provider,
+                messages = listOf(
+                    UIMessage.system(CORE_MEMORY_SELECTION_PROMPT),
+                    UIMessage.user(coreMemoryInput(snippets.map { it.text })),
+                ),
+                params = backgroundTextGenerationParams(model, Uuid.random()).copy(maxTokens = 512),
+            )
+            for (fact in selectCoreMemoryFacts(result.message.toText(), snippets.map { it.text })) {
+                memory.saveAutomaticFact(fact) {
+                    snippets.any { snippet ->
+                        val current = settingsStore.settingsFlow.value
+                        fact in snippet.text && current.getAssistantById(snippet.assistantId)?.enableMemory == true &&
+                            current.coreAutoMemorySince[snippet.assistantId.toString()] == snippet.consentSince
+                    }
+                }
+            }
+        }
+        return batches.mapNotNull { batch ->
+            val through = batch.pending.consolidatedThrough ?: return@mapNotNull null
+            batch.conversation.id.takeIf { advance(it, through) }
+        }
     }
 
     private suspend fun loadPendingTurns(conversation: Conversation): PendingMemoryTurns {

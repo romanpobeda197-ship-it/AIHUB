@@ -140,7 +140,8 @@ private val SAMPLE = Settings(
     autoCompressThreshold = 0.9f,
     assistantId = id(20),
     providers = listOf(ProviderSetting.OpenAI(id = id(31), name = "Provider")),
-    assistants = listOf(Assistant(id = id(20), name = "Assistant")),
+    assistants = listOf(Assistant(id = id(20), name = "Assistant", enableMemory = true)),
+    coreAutoMemorySince = mapOf(id(20).toString() to 1200L),
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(
         SearchServiceOptions.BingLocalOptions(id = id(21)),
@@ -200,6 +201,7 @@ private val STORED_KEYS = setOf(
     "select_assistant",
     "assistants",
     "assistant_tags",
+    "kaithub_core_auto_memory_since",
     "search_services",
     "search_common",
     "search_selected",

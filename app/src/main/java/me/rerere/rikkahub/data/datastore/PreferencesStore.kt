@@ -149,6 +149,7 @@ class SettingsStore internal constructor(
         // 助手
         val SELECT_ASSISTANT = stringPreferencesKey("select_assistant")
         val ASSISTANTS = stringPreferencesKey("assistants")
+        val CORE_AUTO_MEMORY_SINCE = stringPreferencesKey("kaithub_core_auto_memory_since")
         val ASSISTANT_TAGS = stringPreferencesKey("assistant_tags")
 
         // 搜索

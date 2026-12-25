@@ -14,6 +14,7 @@ import me.rerere.common.http.AcceptLanguageBuilder
 import me.rerere.mediagen.provider.MediaGenerationManager
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.kaithub.AccountLocalStore
+import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
 import me.rerere.rikkahub.data.kaithub.KaitHubSharedChat
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.data.ai.AIRequestInterceptor
@@ -149,6 +150,7 @@ internal fun dataSourceModule(account: AccountLocalStore? = null) = module {
             conversationRepo = get(),
             consolidationDao = get(),
             settingsStore = get(),
+            coreMemory = getOrNull<KaitHubCoreMemory>(),
         )
     }
 

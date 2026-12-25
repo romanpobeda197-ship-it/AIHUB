@@ -163,6 +163,22 @@ class AssistantDetailVM(
         }
     }
 
+    fun setCoreAutoMemory(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.update { settings ->
+                val key = assistantId.toString()
+                if (enabled && settings.sharedChatProvider != null &&
+                    settings.assistants.any { it.id == assistantId && it.enableMemory }
+                ) {
+                    if (key in settings.coreAutoMemorySince) settings
+                    else settings.copy(coreAutoMemorySince = settings.coreAutoMemorySince + (key to System.currentTimeMillis()))
+                } else {
+                    settings.copy(coreAutoMemorySince = settings.coreAutoMemorySince - key)
+                }
+            }
+        }
+    }
+
     fun update(assistant: Assistant) {
         viewModelScope.launch {
             var replaced: Assistant? = null

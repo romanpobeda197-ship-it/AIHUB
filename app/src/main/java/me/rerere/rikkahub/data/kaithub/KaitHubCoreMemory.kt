@@ -18,7 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -26,6 +30,7 @@ import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessagePart
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
@@ -39,6 +44,7 @@ class KaitHubCoreMemory internal constructor(
     private val session: KaitHubSession,
 ) {
     private val mutex = Mutex()
+    private val autoSaveMutex = Mutex()
     private val closed = AtomicBoolean()
     private val network = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
@@ -75,6 +81,33 @@ class KaitHubCoreMemory internal constructor(
             execute = { call("memory_save", it.jsonObject) },
         ),
     )
+
+    internal suspend fun saveAutomaticFact(fact: String, allowed: () -> Boolean) = autoSaveMutex.withLock {
+        if (!allowed()) return@withLock
+        val search = call("memory_search", buildJsonObject { put("query", fact) }).jsonResult()
+        val records = search["records"] as? JsonArray
+            ?: throw IOException("Core memory search failed")
+        if (records.any { record ->
+                ((record as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull == fact
+            } || !allowed()
+        ) return@withLock
+        val saved = call("memory_save", buildJsonObject {
+            put("content", fact)
+            put("category", "automatic")
+        }).jsonResult()
+        if ((saved["status"] as? JsonPrimitive)?.contentOrNull != "saved") {
+            throw IOException("Core automatic memory save failed")
+        }
+    }
+
+    private fun List<UIMessagePart>.jsonResult(): JsonObject {
+        val text = filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+        return try {
+            Json.parseToJsonElement(text) as? JsonObject ?: throw IOException("Invalid Core memory result")
+        } catch (_: IllegalArgumentException) {
+            throw IOException("Invalid Core memory result")
+        }
+    }
 
     private fun inputSchema(field: String) = InputSchema.Obj(
         properties = buildJsonObject { put(field, buildJsonObject { put("type", "string") }) },
