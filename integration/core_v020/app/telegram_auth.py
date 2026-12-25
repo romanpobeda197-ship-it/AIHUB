@@ -21,7 +21,7 @@ import zlib
 from contextlib import closing
 
 import jwt
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import registration
 from telegram_oidc import TELEGRAM_JWKS, InvalidTelegramIdentity, verify_telegram_profile
@@ -256,26 +256,22 @@ def install_routes(mcp, connect):
                 (profile.subject, profile.display_name, profile.avatar_url, state, int(time.time()))).rowcount
         if not updated:
             return _json({"error": "Expired login attempt"}, 410)
-        page = (
-            '<!doctype html><html lang="ru"><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            "<title>KaitHUB</title><p>Вход подтверждён. Вернитесь в KaitHUB.</p>"
-        )
-        policy = "default-src 'none'"
         if row[2]:
-            # The fixed return link carries no account or OAuth data.
-            script_nonce = secrets.token_urlsafe(16)
-            page += (
-                f'<p><a href="{ANDROID_RETURN_URI}">Открыть KaitHUB</a></p>'
-                f'<script nonce="{script_nonce}">'
-                f"window.location.replace({json.dumps(ANDROID_RETURN_URI)});</script>"
-            )
-            policy += f"; script-src 'nonce-{script_nonce}'"
-        return HTMLResponse(page, headers={
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": policy,
-            "Referrer-Policy": "no-referrer",
-        })
+            # Auth Tab captures this navigation and closes itself. Keep credentials
+            # out of the return URI; Android retrieves the session via poll token.
+            return RedirectResponse(ANDROID_RETURN_URI, status_code=302, headers={
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+            })
+        return HTMLResponse(
+            '<!doctype html><html lang="ru"><meta charset="utf-8">'
+            "<title>KaitHUB</title><p>Вход подтверждён. Вернитесь в KaitHUB.</p>",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'none'",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
 
     @mcp.custom_route(EXCHANGE, methods=["POST"])
     async def exchange(request):
