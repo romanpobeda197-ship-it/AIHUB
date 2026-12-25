@@ -3,8 +3,10 @@
 import asyncio
 import json
 import os
+import stat
 import time
 from contextlib import closing
+from pathlib import Path
 
 import httpx
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -14,6 +16,7 @@ import tool_registry
 
 CHAT_PATH = "/api/v1/models/chat/completions"
 UPSTREAM_URL = "https://api.teamorouter.com/v1/chat/completions"
+KEY_FILE = Path(__file__).resolve().parent / ".kaithub-private" / "teamorouter.key"
 MAX_BODY = 128 * 1024
 MAX_REPLY = 2 * 1024 * 1024
 MAX_OUTPUT_TOKENS = 2048
@@ -32,6 +35,22 @@ class GatewayError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
+
+
+def provider_key():
+    key = os.environ.get("TEAMOROUTER_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        fd = os.open(KEY_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "r", encoding="ascii") as secret:
+            info = os.fstat(secret.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+                return ""
+            key = secret.read(513).strip()
+            return key if 0 < len(key) <= 512 and key.isascii() and all(33 <= ord(c) <= 126 for c in key) else ""
+    except (OSError, UnicodeError):
+        return ""
 
 
 def _error(status, message):
@@ -214,7 +233,7 @@ def install_routes(mcp, connect, get_token):
                 user = tool_registry.require_account(db, token)
                 if user["scope"] != "account":
                     raise GatewayError(403, "Account session required")
-            key = os.environ.get("TEAMOROUTER_API_KEY", "").strip()
+            key = provider_key()
             if not key:
                 raise GatewayError(503, "Shared chat is not configured")
             payload = await _payload(request)
