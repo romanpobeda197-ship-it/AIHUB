@@ -67,7 +67,7 @@ internal class KaitHubAccountVM(
         }
         mutableState.update { it.copy(waitingForTelegram = false) }
         loginStep(R.string.kaithub_account_error_profile) {
-            sessions.acceptVerifiedSession(result.session(), expectedUserId = result.userId)
+            acceptVerifiedAfterTelegram(result)
         }
     }
 
@@ -90,6 +90,23 @@ internal class KaitHubAccountVM(
     fun signOutLocally() = runOperation(R.string.kaithub_account_error_logout) {
         sessions.clearLocalSession()
         mutableState.update { it.copy(restored = true) }
+    }
+
+    private suspend fun acceptVerifiedAfterTelegram(result: TelegramLoginResult) {
+        val session = result.session()
+        repeat(3) { attempt ->
+            try {
+                sessions.acceptVerifiedSession(session, expectedUserId = result.userId)
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (attempt == 2 || !error.isTemporaryPollFailure()) throw error
+                // Telegram confirmation has already consumed the one-time poll token.
+                // Retry the account profile check with the same verified session.
+                delay(2_000L * (attempt + 1))
+            }
+        }
     }
 
     private suspend fun awaitTelegram(attempt: TelegramLoginAttempt): TelegramLoginResult {
