@@ -34,8 +34,26 @@ jobs:
       - name: Install web dependencies
         working-directory: web-ui
         run: pnpm install --frozen-lockfile
+      - name: Restore persistent preview signing key
+        env:
+          PREVIEW_KEYSTORE_B64: ${{ secrets.KAITHUB_PREVIEW_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$PREVIEW_KEYSTORE_B64" ]]; then
+            echo 'KAITHUB_PREVIEW_KEYSTORE_B64 is not configured' >&2
+            exit 1
+          fi
+          key_path="$RUNNER_TEMP/kaithub-preview.p12"
+          printf '%s' "$PREVIEW_KEYSTORE_B64" | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          echo "KAITHUB_PREVIEW_KEYSTORE_PATH=$key_path" >> "$GITHUB_ENV"
       - name: Test session foundation and build fork
         shell: bash
+        env:
+          KAITHUB_PREVIEW_STORE_PASSWORD: ${{ secrets.KAITHUB_PREVIEW_STORE_PASSWORD }}
+          KAITHUB_PREVIEW_KEY_ALIAS: ${{ secrets.KAITHUB_PREVIEW_KEY_ALIAS }}
+          KAITHUB_PREVIEW_KEY_PASSWORD: ${{ secrets.KAITHUB_PREVIEW_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           git diff --exit-code
@@ -49,13 +67,16 @@ jobs:
             'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
             > build-evidence/plugin-download.txt 2>&1 || true
           cat build-evidence/plugin-download.txt
-          ./gradlew -PkaithubStandalonePreview=true :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+          ./gradlew -PkaithubStandalonePreview=true -PkaithubSignedPreview=true \
+            -PkaithubPreviewBuildNumber="$GITHUB_RUN_NUMBER" \
+            :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' :app:assembleGithubDebug --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           apk=$(find app/build/outputs/apk/github/debug -name '*universal*.apk' -print -quit)
           test -n "$apk"
           build_tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           build_tools=${build_tools%/*}
           "$build_tools/aapt" dump badging "$apk" > build-evidence/apk-badging.txt
           grep -q "^package: name='pro.nrtstudio.kaithub.preview'" build-evidence/apk-badging.txt
+          grep -q "versionCode='$((201 + GITHUB_RUN_NUMBER))'" build-evidence/apk-badging.txt
           grep -q "native-code:.*'arm64-v8a'" build-evidence/apk-badging.txt
           "$build_tools/apksigner" verify --print-certs "$apk" > build-evidence/apk-signing.txt
           mkdir -p preview-apk

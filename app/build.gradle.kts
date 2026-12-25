@@ -15,6 +15,14 @@ plugins {
 }
 
 val standalonePreview = providers.gradleProperty("kaithubStandalonePreview").orNull == "true"
+val signedPreview = providers.gradleProperty("kaithubSignedPreview").orNull == "true"
+val previewBuildNumber = providers.gradleProperty("kaithubPreviewBuildNumber").orNull?.toIntOrNull()
+if (signedPreview) {
+    require(standalonePreview && previewBuildNumber != null) {
+        "Signed preview requires standalone mode and a build number"
+    }
+}
+if (previewBuildNumber != null) require(previewBuildNumber in 1..1_000_000)
 if (!standalonePreview) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
@@ -33,8 +41,12 @@ android {
         manifestPlaceholders["launcherLabel"] = if (standalonePreview) "KaitHUB Preview" else "@string/app_name"
         minSdk = 26
         targetSdk = 37
-        versionCode = 201
-        versionName = "0.4.0-preview.3"
+        versionCode = if (standalonePreview && previewBuildNumber != null) 201 + previewBuildNumber else 201
+        versionName = if (standalonePreview && previewBuildNumber != null) {
+            "0.4.0-preview.$previewBuildNumber"
+        } else {
+            "0.4.0-preview.3"
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -78,6 +90,24 @@ android {
                 }
             }
         }
+        if (signedPreview) {
+            create("preview") {
+                val required = listOf(
+                    "KAITHUB_PREVIEW_KEYSTORE_PATH",
+                    "KAITHUB_PREVIEW_STORE_PASSWORD",
+                    "KAITHUB_PREVIEW_KEY_ALIAS",
+                    "KAITHUB_PREVIEW_KEY_PASSWORD",
+                ).associateWith { name ->
+                    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+                        ?: error("Missing preview signing value: $name")
+                }
+                storeFile = file(required.getValue("KAITHUB_PREVIEW_KEYSTORE_PATH"))
+                require(storeFile?.isFile == true) { "Preview signing key file is missing" }
+                storePassword = required.getValue("KAITHUB_PREVIEW_STORE_PASSWORD")
+                keyAlias = required.getValue("KAITHUB_PREVIEW_KEY_ALIAS")
+                keyPassword = required.getValue("KAITHUB_PREVIEW_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -91,6 +121,7 @@ android {
         }
         debug {
             applicationIdSuffix = if (standalonePreview) ".preview" else ".debug"
+            if (signedPreview) signingConfig = signingConfigs.getByName("preview")
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
         }
