@@ -2,7 +2,7 @@ name: KaitHUB v0.4 session checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/kaithub-v04-session']
+    branches: ['codex/kaithub-v04-session', 'codex/kaithub-v04-chat-history']
 permissions:
   contents: read
 jobs:
@@ -140,4 +140,3 @@ jobs:
             --target "$GITHUB_SHA" --prerelease \
             --title 'KaitHUB 0.4.0 Preview 3' \
             --notes-file docs/KAITHUB_PREVIEW.md
-
