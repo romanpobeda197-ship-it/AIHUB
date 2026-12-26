@@ -17,7 +17,6 @@ container=kaithub-core-telegram
 files=(model_catalog.py model_gateway.py admin_api.py)
 scratch=$(mktemp -d)
 rollback=0
-container_copy=""
 backup=""
 
 replace_file() {
@@ -35,8 +34,8 @@ replace_file() {
 
 cleanup() {
     local status=$?
-    if [[ -n "$container_copy" ]]; then
-        docker exec "$container" rm -f -- "$container_copy" || status=1
+    if [[ -n "$backup" ]]; then
+        rm -f -- "$backup/core.db.partial" || status=1
     fi
     if (( rollback )); then
         echo "Ошибка обновления. Восстанавливаю исходники из $backup." >&2
@@ -116,29 +115,38 @@ backup=$(mktemp -d "$core_dir/backup-core-v05.XXXXXXXX")
 for file in "${files[@]}"; do
     cp -p "$core_dir/app/$file" "$backup/$file"
 done
-container_copy=$(docker exec -i "$container" python3 - <<'PY'
+# Read the snapshot from the same container process that created it.
+# The Docker archive API may not see files on a container's tmpfs mount.
+docker exec -i "$container" python3 - > "$backup/core.db.partial" <<'PYTHON'
 from contextlib import closing
 from pathlib import Path
 import os
+import shutil
 import sqlite3
+import sys
 import tempfile
 
 source = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
-with tempfile.NamedTemporaryFile(prefix="kaithub-core-v05-", dir="/tmp", delete=False) as temp:
-    filename = temp.name
-try:
-    with closing(sqlite3.connect(source, uri=True)) as source_db, closing(sqlite3.connect(filename)) as backup_db:
+with tempfile.TemporaryDirectory(prefix="kaithub-core-v05-") as directory:
+    snapshot = Path(directory) / "core.db"
+    with closing(sqlite3.connect(source, uri=True)) as source_db, closing(sqlite3.connect(snapshot)) as backup_db:
         source_db.backup(backup_db)
-except BaseException:
-    Path(filename).unlink(missing_ok=True)
-    raise
-print(filename)
-PY
-)
-docker cp "$container:$container_copy" "$backup/core.db"
-chmod 600 "$backup/core.db"
-docker exec "$container" rm -f -- "$container_copy"
-container_copy=""
+    with snapshot.open("rb") as copy:
+        shutil.copyfileobj(copy, sys.stdout.buffer)
+PYTHON
+
+python3 - "$backup/core.db.partial" <<'PYTHON'
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+
+uri = Path(sys.argv[1]).resolve().as_uri() + "?mode=ro"
+with closing(sqlite3.connect(uri, uri=True)) as db:
+    if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+        raise SystemExit("Резервная копия SQLite не прошла проверку.")
+PYTHON
+mv -- "$backup/core.db.partial" "$backup/core.db"
 
 rollback=1
 for file in "${files[@]}"; do
