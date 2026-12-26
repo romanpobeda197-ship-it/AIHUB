@@ -14,6 +14,7 @@ from starlette.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parent / "app"))
 import admin_api
 import auth
+import configure_model_tiers
 import model_gateway
 import tool_registry
 
@@ -206,6 +207,7 @@ class ModelCatalogTest(unittest.TestCase):
     def test_auto_routes_by_work_tools_context_and_reasoning(self):
         self.enable_chat_model()
         self.configure_routing("cheap", "economy", tools=False, efforts=("low",))
+        self.configure_routing("medium", "balanced", efforts=("medium",))
         self.configure_routing("strong", "work", efforts=("low", "high"))
         payload = {"model": "kaithub:auto", "messages": [{"role": "user", "content": "hello"}]}
         forwarded = []
@@ -224,8 +226,9 @@ class ModelCatalogTest(unittest.TestCase):
                 ({"reasoning_effort": "low"}, "cheap", 1024, "low"),
                 ({"kaithub_work": True}, "strong", 2048, None),
                 ({"reasoning_effort": "high"}, "strong", 2048, "high"),
-                ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "strong", 2048, None),
-                ({"messages": [{"role": "user", "content": "я" * 13000}]}, "strong", 2048, None),
+                ({"reasoning_effort": "medium"}, "medium", 2048, "medium"),
+                ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "medium", 2048, None),
+                ({"messages": [{"role": "user", "content": "я" * 13000}]}, "medium", 2048, None),
                 ({"model": "test-model", "reasoning_effort": "high"}, "test-model", 2048, None),
             )
             for options, model, limit, effort in scenarios:
@@ -236,6 +239,31 @@ class ModelCatalogTest(unittest.TestCase):
                     self.assertEqual((body["model"], body["max_tokens"], body.get("reasoning_effort")),
                                      (model, limit, effort))
                     self.assertNotIn("kaithub_work", body)
+
+    def test_initial_tiers_can_be_reassigned_by_owner(self):
+        self.enable_chat_model()
+        with self.connect() as db:
+            configure_model_tiers.configure(db)
+            before = db.total_changes
+            configure_model_tiers.configure(db)
+            self.assertEqual(db.total_changes, before)
+        catalog = self.call("admin", "GET", "/api/v1/admin/models").json()
+        self.assertEqual(catalog["default_id"], "test-model")
+        initial = {model["routing_role"]: model["id"] for model in catalog["models"]}
+        self.assertEqual(initial["economy"], "gemini-4-hydrogen-free")
+        self.assertEqual(initial["balanced"], "claude-sonnet-5-6")
+        self.assertEqual(initial["work"], "gpt-6.2-astra")
+        update = {
+            "action": "model_routing", "id": initial["balanced"], "routing_role": "economy",
+            "expected_revision": catalog["revision"], "supports_tools": True, "reasoning_efforts": [],
+        }
+        self.assertEqual(self.call("a", "POST", "/api/v1/admin/control", json=update).status_code, 403)
+        self.assertEqual(self.call("admin", "POST", "/api/v1/admin/control", json=update).status_code, 200)
+        catalog = self.call("a", "GET", "/api/v1/models").json()
+        updated = {model["routing_role"]: model["id"] for model in catalog["models"]}
+        self.assertEqual(updated["economy"], initial["balanced"])
+        self.assertEqual(updated["balanced"], initial["economy"])
+        self.assertEqual(updated["work"], initial["work"])
 
     def test_manual_backup_requires_opt_in_and_reserves_another_call(self):
         self.enable_chat_model()

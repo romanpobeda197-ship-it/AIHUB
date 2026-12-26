@@ -6,7 +6,8 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,95}\Z")
 AUTO_MODEL = "kaithub:auto"
 REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 DAILY_LIMITS = {"account": 20, "global": 100}
-ROUTING_ROLES = ("standard", "economy", "work", "fallback")
+AUTO_ROLES = ("economy", "balanced", "work")
+ROUTING_ROLES = (*AUTO_ROLES, "standard", "fallback")
 PROTOCOLS = {"openai_chat", "openai_responses", "anthropic_messages", "gemini"}
 
 
@@ -135,17 +136,19 @@ def set_routing(db, data):
             or not isinstance(efforts, list) or len(efforts) > len(REASONING_EFFORTS)
             or any(effort not in REASONING_EFFORTS for effort in efforts)):
         raise ValueError("Invalid routing configuration")
-    updated = db.execute("""
-        UPDATE model_catalog SET routing_role = ?, supports_tools = ?, reasoning_efforts = ?
-        WHERE id = ? AND protocol = 'openai_chat'
-    """, (role, int(tools), ",".join(e for e in REASONING_EFFORTS if e in efforts), data["id"]))
-    if updated.rowcount != 1:
+    current = db.execute("""
+        SELECT routing_role FROM model_catalog WHERE id = ? AND protocol = 'openai_chat'
+    """, (data["id"],)).fetchone()
+    if current is None:
         raise ValueError("Unknown chat model")
     if role != "standard":
+        previous_role = current[0] if current[0] in AUTO_ROLES and role in AUTO_ROLES else "standard"
         db.execute("""
-            UPDATE model_catalog SET routing_role = 'standard'
-            WHERE routing_role = ? AND id <> ?
-        """, (role, data["id"]))
+            UPDATE model_catalog SET routing_role = ? WHERE routing_role = ? AND id <> ?
+        """, (previous_role, role, data["id"]))
+    db.execute("""
+        UPDATE model_catalog SET routing_role = ?, supports_tools = ?, reasoning_efforts = ? WHERE id = ?
+    """, (role, int(tools), ",".join(e for e in REASONING_EFFORTS if e in efforts), data["id"]))
     _bump(db)
 
 
@@ -201,11 +204,10 @@ def list_models(db, *, admin=False):
     return catalog
 
 
-def select_chat_model(db, model_id, *, work, tools, effort, exclude=None):
+def select_chat_model(db, model_id, *, work, balanced, tools, effort):
     models = [model for model in _models(db) if model["protocol"] == "openai_chat"]
     compatible = [
-        model for model in models if model["id"] != exclude
-        and (not tools or model["supports_tools"])
+        model for model in models if not tools or model["supports_tools"]
     ]
     if model_id != AUTO_MODEL:
         return next((model for model in compatible if
@@ -213,11 +215,13 @@ def select_chat_model(db, model_id, *, work, tools, effort, exclude=None):
 
     compatible = [model for model in compatible if model["routing_role"] != "fallback"]
     if work:
-        roles = ("work", "default", "economy")
+        roles = ("work", "balanced", "default", "economy")
+    elif balanced:
+        roles = ("balanced", "default", "work", "economy")
     elif tools:
-        roles = ("economy", "work", "default")
+        roles = ("economy", "balanced", "work", "default")
     else:
-        roles = ("economy", "default", "work")
+        roles = ("economy", "balanced", "default", "work")
     for candidates in (
         [model for model in compatible if effort in model["reasoning_efforts"]] if effort else compatible,
         compatible,

@@ -1949,10 +1949,12 @@
   <string name="kaithub_model_fallback">Разрешить резервную модель при отказе провайдера</string>
   <string name="kaithub_routing_settings">Маршрутизация и возможности</string>
   <string name="kaithub_role_standard">Обычная</string>
-  <string name="kaithub_role_economy">Экономичная</string>
-  <string name="kaithub_role_work">Рабочая</string>
+  <string name="kaithub_role_economy">Быстрая</string>
+  <string name="kaithub_role_work">Мощная</string>
   <string name="kaithub_role_fallback">Резервная</string>
   <string name="kaithub_model_tools">Вызов инструментов</string>
   <string name="kaithub_daily_account_limit">Запросов в сутки на аккаунт (до %1$d)</string>
   <string name="kaithub_daily_global_limit">Общий лимит запросов в сутки (до %1$d)</string>
+  <string name="kaithub_role_balanced">Средняя</string>
+  <string name="kaithub_auto_model_roles">Модели для режима «Авто»</string>
 </resources>

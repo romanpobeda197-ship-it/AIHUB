@@ -147,14 +147,14 @@ def _check_message(message):
     raise GatewayError(400, "Shared chat supports text messages and function tools")
 
 
-def _reserve(connect, token, model, *, work, tools, effort, fallback=False, exclude=None):
+def _reserve(connect, token, model, *, work, balanced, tools, effort, fallback=False, exclude=None):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         user = tool_registry.require_account(db, token)
         if user["scope"] != "account":
             raise GatewayError(403, "Account session required")
         found = (model_catalog.fallback_chat_model(db, tools=tools, exclude=exclude) if fallback
-                 else model_catalog.select_chat_model(db, model, work=work, tools=tools, effort=effort))
+                 else model_catalog.select_chat_model(db, model, work=work, balanced=balanced, tools=tools, effort=effort))
         if found is None:
             raise GatewayError(404, "Shared chat model unavailable")
         day = int(time.time()) // 86400
@@ -246,22 +246,23 @@ def install_routes(mcp, connect, get_token):
             tools = bool(payload.get("tools"))
             effort = payload.pop("reasoning_effort", None)
             fallback_allowed = payload.pop("kaithub_fallback", False)
-            work = (payload.pop("kaithub_work", False)
-                    or effort in ("high", "xhigh", "max")
-                    or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
+            work = payload.pop("kaithub_work", False) or effort in ("high", "xhigh", "max")
+            balanced = (effort == "medium"
+                        or payload["messages"][-1]["role"] == "tool"
+                        or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
 
-            model = _reserve(connect, token, model_id, work=work, tools=tools, effort=effort)
+            model = _reserve(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort)
             deadline = time.monotonic() + RESPONSE_TIMEOUT
             try:
                 return await _send(
-                    payload, key, model, effort, model_id == model_catalog.AUTO_MODEL and not work, deadline,
+                    payload, key, model, effort, model_id == model_catalog.AUTO_MODEL, deadline,
                 )
             except GatewayError as error:
                 # A rejected request can be retried before any reply is delivered.
                 if not fallback_allowed or error.status not in (429, 502):
                     raise
                 try:
-                    fallback = _reserve(connect, token, model_id, work=work, tools=tools, effort=effort,
+                    fallback = _reserve(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort,
                                         fallback=True, exclude=model["id"])
                 except GatewayError as unavailable:
                     if unavailable.status == 404:
@@ -278,11 +279,11 @@ def install_routes(mcp, connect, get_token):
             return _error(502, "Provider is unavailable")
 
 
-async def _send(payload, key, model, effort, economy, deadline):
+async def _send(payload, key, model, effort, auto, deadline):
     body = dict(payload, model=model["id"])
     if effort in model["reasoning_efforts"]:
         body["reasoning_effort"] = effort
-    if economy and model["routing_role"] == "economy":
+    if auto and model["routing_role"] == "economy":
         body["max_tokens"] = min(body["max_tokens"], ECONOMY_OUTPUT_TOKENS)
     client = _provider_client()
     handed_off = False

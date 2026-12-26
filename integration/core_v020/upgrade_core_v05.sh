@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Install Core 0.5 routing on the Telegram deployment. Model assignment is opt-in.
+set -euo pipefail
+umask 077
+
+revision=${1:-}
+mode=${2:---check}
+models=${3:-}
+if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || ! "$mode" =~ ^--(check|apply)$ ||
+      ( -n "$models" && "$models" != --set-models ) || $# -gt 3 ]]; then
+    echo "Используй: bash upgrade_core_v05.sh COMMIT [--check|--apply] [--set-models]" >&2
+    exit 2
+fi
+
+core_dir=/opt/aihub/telegram-release
+container=kaithub-core-telegram
+files=(model_catalog.py model_gateway.py admin_api.py)
+scratch=$(mktemp -d)
+rollback=0
+container_copy=""
+backup=""
+
+replace_file() {
+    local source="$1" destination="$2" temp
+    temp=$(mktemp "${destination}.new.XXXXXXXX") || return
+    if cat "$source" > "$temp" &&
+       chmod --reference="$destination" "$temp" &&
+       chown --reference="$destination" "$temp" &&
+       mv -f "$temp" "$destination"; then
+        return 0
+    fi
+    rm -f -- "$temp"
+    return 1
+}
+
+cleanup() {
+    local status=$?
+    if [[ -n "$container_copy" ]]; then
+        docker exec "$container" rm -f -- "$container_copy" || status=1
+    fi
+    if (( rollback )); then
+        echo "Ошибка обновления. Восстанавливаю исходники из $backup." >&2
+        for file in "${files[@]}"; do
+            replace_file "$backup/$file" "$core_dir/app/$file" || status=1
+        done
+        docker restart "$container" >/dev/null || status=1
+    fi
+    rm -rf -- "$scratch"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+docker inspect --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}' "$container" |
+    grep -Fx "$core_dir/app /app" >/dev/null
+
+if [[ "$mode" == --apply ]]; then
+    exec 9>"$core_dir/.upgrade-core-v05.lock"
+    flock -n 9
+fi
+docker exec "$container" python3 -c 'import httpx, starlette.responses'
+
+for file in "${files[@]}" server_v020.py configure_model_tiers.py; do
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 \
+        "https://raw.githubusercontent.com/romanpobeda197-ship-it/AIHUB/$revision/integration/core_v020/app/$file" \
+        -o "$scratch/$file"
+done
+
+python3 - "$core_dir/app" "$scratch" <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+live, staging = map(Path, sys.argv[1:])
+known = {
+    "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
+    "admin_api.py": (
+        "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
+        "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
+    ),
+    "model_catalog.py": (
+        "4f8030773a32e5ef5e4ccdf2f8b8ae1c0df1e870d4b1c75bfdaa1c6912943c03",
+        "cc2a7be6593f2210a8962448e6e5240a21ae53968b103006d23066ca8742888d",
+    ),
+    "model_gateway.py": (
+        "c06c2f799806aa54d3ecfa552076c5d24d164499cf3e0c5fa016c359a5d96594",
+        "fd9bedfaf8aee6b99da14280b981b21cce2ee2d5543fb849ba73e6bdfce0b5f0",
+    ),
+}
+
+def digest(contents):
+    return sha256(contents.rstrip(b"\r\n")).hexdigest()
+
+for name, versions in known.items():
+    installed = live / name
+    candidate = (staging / name).read_bytes()
+    if (installed.is_symlink() or not installed.is_file()
+            or digest(installed.read_bytes()) not in (*versions, digest(candidate))):
+        raise SystemExit(f"Незнакомая версия {name}. Обновление остановлено.")
+    compile(candidate, name, "exec")
+compile((staging / "configure_model_tiers.py").read_bytes(), "configure_model_tiers.py", "exec")
+PY
+
+if [[ "$mode" == --check ]]; then
+    echo "Файлы Core проверены. Для обновления используй --apply."
+    exit 0
+fi
+
+# Check all provider IDs and options before changing the service or its catalog.
+if [[ "$models" == --set-models ]]; then
+    docker exec -i -w /app "$container" python3 - --verify < "$scratch/configure_model_tiers.py"
+fi
+
+backup=$(mktemp -d "$core_dir/backup-core-v05.XXXXXXXX")
+for file in "${files[@]}"; do
+    cp -p "$core_dir/app/$file" "$backup/$file"
+done
+container_copy=$(docker exec -i "$container" python3 - <<'PY'
+from contextlib import closing
+from pathlib import Path
+import os
+import sqlite3
+import tempfile
+
+source = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
+with tempfile.NamedTemporaryFile(prefix="kaithub-core-v05-", dir="/tmp", delete=False) as temp:
+    filename = temp.name
+try:
+    with closing(sqlite3.connect(source, uri=True)) as source_db, closing(sqlite3.connect(filename)) as backup_db:
+        source_db.backup(backup_db)
+except BaseException:
+    Path(filename).unlink(missing_ok=True)
+    raise
+print(filename)
+PY
+)
+docker cp "$container:$container_copy" "$backup/core.db"
+chmod 600 "$backup/core.db"
+docker exec "$container" rm -f -- "$container_copy"
+container_copy=""
+
+rollback=1
+for file in "${files[@]}"; do
+    replace_file "$scratch/$file" "$core_dir/app/$file"
+done
+docker restart "$container" >/dev/null
+docker exec -i -w /app "$container" python3 - <<'PY'
+from contextlib import closing
+from pathlib import Path
+import os
+import sqlite3
+import time
+
+import httpx
+
+uri = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
+with httpx.Client(timeout=2, trust_env=False) as client:
+    for _ in range(12):
+        try:
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                db.execute("SELECT routing_role FROM model_catalog LIMIT 0")
+                db.execute("SELECT account_daily FROM model_chat_limits LIMIT 0")
+            expected = {"me": 401, "models": 401, "admin/models": 403}
+            if all(client.get(f"http://127.0.0.1:8090/api/v1/{path}").status_code == status
+                   for path, status in expected.items()):
+                break
+        except (sqlite3.Error, httpx.HTTPError):
+            pass
+        time.sleep(1)
+    else:
+        raise SystemExit("Core не прошёл проверку после перезапуска.")
+PY
+if [[ "$models" == --set-models ]]; then
+    docker exec -i -w /app "$container" python3 - --assign < "$scratch/configure_model_tiers.py"
+fi
+rollback=0
+echo "Core отвечает. Резервная копия исходников и SQLite: $backup"

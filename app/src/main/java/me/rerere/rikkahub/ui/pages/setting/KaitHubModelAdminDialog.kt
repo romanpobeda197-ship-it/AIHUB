@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.pages.setting
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +12,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -107,11 +111,15 @@ internal fun KaitHubModelAdminDialog(
                     }
                 }
                 if (loaded != null) {
+                    val models = loaded.models.filter { it.provider == "teamorouter" && it.protocol == "openai_chat" }
+                    if (loaded.routing) {
+                        item { AutoModelRoles(models.filter { it.enabled }, busy, ::edit) }
+                    }
                     if (loaded.dailyLimits != null && loaded.dailyLimitCaps != null) {
                         item { DailyLimitsEditor(loaded.dailyLimits, loaded.dailyLimitCaps, busy, ::edit) }
                     }
                     items(
-                        loaded.models.filter { it.provider == "teamorouter" && it.protocol == "openai_chat" },
+                        models,
                         key = { it.id },
                     ) { model ->
                         CardGroup {
@@ -228,9 +236,49 @@ private fun DailyLimitsEditor(
 private val routingRoles = mapOf(
     "standard" to R.string.kaithub_role_standard,
     "economy" to R.string.kaithub_role_economy,
+    "balanced" to R.string.kaithub_role_balanced,
     "work" to R.string.kaithub_role_work,
     "fallback" to R.string.kaithub_role_fallback,
 )
+
+@Composable
+private fun AutoModelRoles(
+    models: List<KaitHubCatalogModel>,
+    busy: Boolean,
+    onSelect: (KaitHubModelCatalogEdit.Routing) -> Unit,
+) {
+    var openRole by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.kaithub_auto_model_roles), style = MaterialTheme.typography.titleSmall)
+        listOf("economy", "balanced", "work").forEach { role ->
+            val selected = models.firstOrNull { it.routingRole == role }
+            val label = stringResource(routingRoles.getValue(role))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { openRole = role },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && models.isNotEmpty(),
+                ) {
+                    Text("$label · ${selected?.name ?: stringResource(R.string.model_list_select_model)}")
+                }
+                DropdownMenu(expanded = openRole == role, onDismissRequest = { openRole = null }) {
+                    models.forEach { model ->
+                        DropdownMenuItem(
+                            text = { Text(model.name) },
+                            onClick = {
+                                openRole = null
+                                onSelect(KaitHubModelCatalogEdit.Routing(
+                                    model.id, role, model.supportsTools, model.reasoningEfforts,
+                                ))
+                            },
+                            enabled = model.id != selected?.id,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun RoutingEditor(
