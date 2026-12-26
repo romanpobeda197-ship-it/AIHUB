@@ -18,6 +18,7 @@ val standalonePreview = providers.gradleProperty("kaithubStandalonePreview").orN
 val signedPreview = providers.gradleProperty("kaithubSignedPreview").orNull == "true"
 val kaithubFinalRelease = providers.gradleProperty("kaithubFinalRelease").orNull == "true"
 require(!kaithubFinalRelease || signedPreview) { "KaitHUB final release requires persistent signing" }
+val previewVersion = providers.gradleProperty("kaithubPreviewVersion").getOrElse("0.4.0")
 val previewBuildNumber = providers.gradleProperty("kaithubPreviewBuildNumber").orNull?.toIntOrNull()
 if (signedPreview) {
     require(standalonePreview && previewBuildNumber != null) {
@@ -50,7 +51,7 @@ android {
         versionCode = if (standalonePreview && previewBuildNumber != null) 201 + previewBuildNumber else 201
         versionName = when {
             kaithubFinalRelease -> "0.4.0"
-            standalonePreview && previewBuildNumber != null -> "0.4.0-preview.$previewBuildNumber"
+            standalonePreview && previewBuildNumber != null -> "$previewVersion-preview.$previewBuildNumber"
             else -> "0.4.0-preview.3"
         }
 

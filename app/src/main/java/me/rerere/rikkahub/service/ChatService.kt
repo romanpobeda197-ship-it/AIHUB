@@ -1218,6 +1218,23 @@ class ChatService(
 
     // ---- 聊天页配置 ----
 
+    suspend fun updateChatWorkMode(conversationId: Uuid, enabled: Boolean) {
+        withLoadedSession(conversationId) { session ->
+            val settings = settingsStore.awaitLoaded()
+            session.updateMetadata(
+                transform = { current ->
+                    if ((current.config?.workMode == true) == enabled) {
+                        current
+                    } else {
+                        val configured = current.bindConfig(settings)
+                        configured.copy(config = configured.config?.copy(workMode = enabled))
+                    }
+                },
+                persist = conversationRepo::updateConversationConfig,
+            )
+        }
+    }
+
     /**
      * 聊天页对助手的修改：会话持有的字段只改当前会话，其余写回助手设置。
      *

@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +68,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Files02
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
@@ -281,6 +283,7 @@ private fun ChatPageContent(
     val toaster = LocalToaster.current
     val workspaceRepository: WorkspaceRepository = koinInject()
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
+    val workMode = conversation.config?.workMode == true
 
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val selectionState = rememberChatSelectionState()
@@ -339,6 +342,7 @@ private fun ChatPageContent(
                     drawerState = drawerState,
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
+                    onToggleWorkMode = { vm.updateWorkMode(!workMode) },
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
@@ -429,76 +433,86 @@ private fun ChatPageContent(
             },
             containerColor = Color.Transparent,
         ) { innerPadding ->
-            ChatList(
-                innerPadding = innerPadding,
-                conversation = conversation,
-                state = chatListState,
-                previewListState = previewListState,
-                selectionState = selectionState,
-                scrollAnchor = chatScrollAnchor,
-                loading = loadingJob != null,
-                compressing = sessionActivity == SessionActivity.Compressing,
-                processingStatus = processingStatus,
-                previewMode = previewMode,
-                onPreviewModeChange = { previewMode = it },
-                settings = setting,
-                hazeState = hazeState,
-                errors = errors,
-                onDismissError = onDismissError,
-                onClearAllErrors = onClearAllErrors,
-                onRegenerate = {
-                    chatScrollAnchor.anchorTurnOf(conversation.messageNodes, it.id)
-                    vm.regenerateAtMessage(it)
-                },
-                onEdit = {
-                    inputState.editingMessage = it.id
-                    inputState.setContents(it.parts)
-                },
-                onForkMessage = {
-                    scope.launch {
-                        val fork = vm.forkMessage(message = it)
-                        navigateToChatPage(navController, chatId = fork.id)
-                    }
-                },
-                onDelete = {
-                    if (loadingJob != null) {
-                        vm.showDeleteBlockedWhileGeneratingError()
-                    } else {
-                        vm.deleteMessage(it)
-                    }
-                },
-                onUpdateMessage = { newNode ->
-                    vm.selectMessageNode(newNode.id, newNode.selectIndex)
-                },
-                onClickSuggestion = { suggestion ->
-                    inputState.exitEditing()
-                    inputState.setMessageText(suggestion)
-                },
-                onTranslate = { message, locale ->
-                    vm.translateMessage(message, locale)
-                },
-                onClearTranslation = { message ->
-                    vm.clearTranslationField(message.id)
-                },
-                onJumpToMessage = { index ->
-                    previewMode = false
-                    scope.launch {
-                        chatListState.requestScrollToItem(index)
-                    }
-                },
-                onToolApproval = { toolCallId, approved, reason ->
-                    vm.handleToolApproval(toolCallId, approved, reason)
-                },
-                onToolAnswer = { toolCallId, answer ->
-                    vm.handleToolAnswer(toolCallId, answer)
-                },
-                onToggleFavorite = { node ->
-                    vm.toggleMessageFavorite(node)
-                },
-                onConversationSystemPromptChange = { newPrompt ->
-                    vm.updateConversationSystemPrompt(newPrompt)
-                },
-            )
+            Box(Modifier.fillMaxSize()) {
+                ChatList(
+                    innerPadding = innerPadding,
+                    conversation = conversation,
+                    state = chatListState,
+                    previewListState = previewListState,
+                    selectionState = selectionState,
+                    scrollAnchor = chatScrollAnchor,
+                    loading = loadingJob != null,
+                    compressing = sessionActivity == SessionActivity.Compressing,
+                    processingStatus = processingStatus,
+                    previewMode = previewMode,
+                    onPreviewModeChange = { previewMode = it },
+                    settings = setting,
+                    hazeState = hazeState,
+                    errors = errors,
+                    onDismissError = onDismissError,
+                    onClearAllErrors = onClearAllErrors,
+                    onRegenerate = {
+                        chatScrollAnchor.anchorTurnOf(conversation.messageNodes, it.id)
+                        vm.regenerateAtMessage(it)
+                    },
+                    onEdit = {
+                        inputState.editingMessage = it.id
+                        inputState.setContents(it.parts)
+                    },
+                    onForkMessage = {
+                        scope.launch {
+                            val fork = vm.forkMessage(message = it)
+                            navigateToChatPage(navController, chatId = fork.id)
+                        }
+                    },
+                    onDelete = {
+                        if (loadingJob != null) {
+                            vm.showDeleteBlockedWhileGeneratingError()
+                        } else {
+                            vm.deleteMessage(it)
+                        }
+                    },
+                    onUpdateMessage = { newNode ->
+                        vm.selectMessageNode(newNode.id, newNode.selectIndex)
+                    },
+                    onClickSuggestion = { suggestion ->
+                        inputState.exitEditing()
+                        inputState.setMessageText(suggestion)
+                    },
+                    onTranslate = { message, locale ->
+                        vm.translateMessage(message, locale)
+                    },
+                    onClearTranslation = { message ->
+                        vm.clearTranslationField(message.id)
+                    },
+                    onJumpToMessage = { index ->
+                        previewMode = false
+                        scope.launch {
+                            chatListState.requestScrollToItem(index)
+                        }
+                    },
+                    onToolApproval = { toolCallId, approved, reason ->
+                        vm.handleToolApproval(toolCallId, approved, reason)
+                    },
+                    onToolAnswer = { toolCallId, answer ->
+                        vm.handleToolAnswer(toolCallId, answer)
+                    },
+                    onToggleFavorite = { node ->
+                        vm.toggleMessageFavorite(node)
+                    },
+                    onConversationSystemPromptChange = { newPrompt ->
+                        vm.updateConversationSystemPrompt(newPrompt)
+                    },
+                )
+                if (conversation.messageNodes.isEmpty() && !previewMode) {
+                    ChatModeChooser(
+                        workMode = workMode,
+                        onModeChange = vm::updateWorkMode,
+                        onAttach = { showFilesSheet = true },
+                        modifier = Modifier.align(Alignment.Center).padding(innerPadding),
+                    )
+                }
+            }
         }
 
         RikkaConfirmDialog(
@@ -615,6 +629,7 @@ private fun TopBar(
     bigScreen: Boolean,
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
+    onToggleWorkMode: () -> Unit,
     onNewChat: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
@@ -668,8 +683,13 @@ private fun TopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (chatModel != null && provider != null) {
+                        val mode = if (conversation.config?.workMode == true) {
+                            stringResource(R.string.kaithub_mode_work) + " · "
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = "${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
+                            text = "$mode${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             color = LocalContentColor.current.copy(0.65f),
@@ -697,6 +717,8 @@ private fun TopBar(
                 }
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),
+                    workMode = conversation.config?.workMode == true,
+                    onToggleWorkMode = onToggleWorkMode,
                     onShowOverview = onShowOverview,
                     onExport = onExport,
                     onDelete = onDelete,
@@ -746,6 +768,8 @@ private fun TopBar(
 @Composable
 private fun ChatPageMenu(
     enabled: Boolean,
+    workMode: Boolean,
+    onToggleWorkMode: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -787,6 +811,21 @@ private fun ChatPageMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            if (enabled) {
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(if (workMode) R.string.kaithub_mode_to_chat else R.string.kaithub_mode_to_work))
+                    },
+                    leadingIcon = {
+                        Icon(if (workMode) HugeIcons.MessageAdd01 else HugeIcons.Files02, contentDescription = null)
+                    },
+                    onClick = {
+                        expanded = false
+                        onToggleWorkMode()
+                    },
+                )
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            }
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
                 MenuItem(
                     text = stringResource(R.string.chat_page_conversation_map),

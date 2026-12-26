@@ -75,6 +75,7 @@ class ChatTurnContext(
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
     val tools: List<Tool>,
+    val workMode: Boolean = false,
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -119,6 +120,7 @@ class ChatRequestFactory(
             conversationId = conversation.id,
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
+            workMode = conversation.config?.workMode == true,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             tools = chatToolFactory.createTools(
                 settings = settings,
@@ -244,6 +246,12 @@ class ChatRequestFactory(
                     }
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
+                }
+
+                if (turn.workMode) {
+                    if (isNotEmpty()) appendLine().appendLine()
+                    append("The user selected Work mode. Focus on the requested deliverable. " +
+                        "Use available tools and attachments where useful, and describe what you actually produced.")
                 }
 
                 // 记忆

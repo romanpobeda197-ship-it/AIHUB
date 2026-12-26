@@ -31,4 +31,9 @@
   <string name="kaithub_history_current">Text history saved to your account</string>
   <string name="kaithub_history_pending">Some changes are still on this device</string>
   <string name="kaithub_history_offline">History sync is unavailable</string>
+  <string name="kaithub_mode_chat">Chat</string>
+  <string name="kaithub_mode_work">Work</string>
+  <string name="kaithub_mode_to_chat">Switch to Chat</string>
+  <string name="kaithub_mode_to_work">Switch to Work</string>
+  <string name="kaithub_mode_attach">Attach a file</string>
 </resources>

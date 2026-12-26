@@ -321,6 +321,12 @@ class ChatVM(
         }
     }
 
+    fun updateWorkMode(enabled: Boolean) {
+        viewModelScope.launch {
+            chatService.updateChatWorkMode(_conversationId, enabled)
+        }
+    }
+
     // 切换搜索方式
     fun updateSearch(enableWebSearch: Boolean, builtInSearch: Boolean) {
         viewModelScope.launch {

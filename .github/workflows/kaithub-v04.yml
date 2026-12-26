@@ -2,7 +2,7 @@ name: KaitHUB v0.4 session checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/kaithub-v04-session', 'codex/kaithub-v04-chat-history', 'codex/kaithub-v04-release']
+    branches: ['codex/kaithub-v04-session', 'codex/kaithub-v04-chat-history', 'codex/kaithub-v04-release', 'codex/kaithub-v05']
 permissions:
   contents: read
   actions: read
@@ -76,6 +76,10 @@ jobs:
             'https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.6.4/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.6.4.pom' \
             > build-evidence/plugin-download.txt 2>&1 || true
           cat build-evidence/plugin-download.txt
+          preview_version=0.4.0
+          if [[ "$GITHUB_REF_NAME" == codex/kaithub-v05 ]]; then
+            preview_version=0.5.0
+          fi
           variant=debug
           assemble_task=:app:assembleGithubDebug
           output=KaitHUB-Preview.apk
@@ -86,6 +90,7 @@ jobs:
           fi
           ./gradlew -PkaithubStandalonePreview=true -PkaithubSignedPreview=true \
             -PkaithubFinalRelease="$KAITHUB_FINAL_RELEASE" \
+            -PkaithubPreviewVersion="$preview_version" \
             -PkaithubPreviewBuildNumber="$GITHUB_RUN_NUMBER" \
             :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' "$assemble_task" --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           apk=$(find "app/build/outputs/apk/github/$variant" -name '*universal*.apk' -print -quit)
@@ -96,6 +101,9 @@ jobs:
           grep -q "^package: name='pro.nrtstudio.kaithub.preview'" build-evidence/apk-badging.txt
           grep -q "versionCode='$((201 + GITHUB_RUN_NUMBER))'" build-evidence/apk-badging.txt
           grep -q "native-code:.*'arm64-v8a'" build-evidence/apk-badging.txt
+          if [[ "$KAITHUB_FINAL_RELEASE" != true ]]; then
+            grep -Fq "versionName='$preview_version-preview.$GITHUB_RUN_NUMBER'" build-evidence/apk-badging.txt
+          fi
           "$build_tools/apksigner" verify --print-certs "$apk" > build-evidence/apk-signing.txt
           if [[ "$KAITHUB_FINAL_RELEASE" == true ]]; then
             grep -q "versionName='0.4.0'" build-evidence/apk-badging.txt

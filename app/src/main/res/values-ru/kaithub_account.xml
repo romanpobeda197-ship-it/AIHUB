@@ -31,4 +31,9 @@
   <string name="kaithub_history_current">Текст переписок сохранён в аккаунте</string>
   <string name="kaithub_history_pending">Часть изменений пока только на этом устройстве</string>
   <string name="kaithub_history_offline">Синхронизация истории недоступна</string>
+  <string name="kaithub_mode_chat">Чат</string>
+  <string name="kaithub_mode_work">Работа</string>
+  <string name="kaithub_mode_to_chat">Перейти в Чат</string>
+  <string name="kaithub_mode_to_work">Перейти в Работу</string>
+  <string name="kaithub_mode_attach">Прикрепить файл</string>
 </resources>
