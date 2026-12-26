@@ -33,6 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.migration.PreferenceStoreV1Migration
 import me.rerere.rikkahub.data.datastore.migration.PreferenceStoreV2Migration
@@ -148,6 +149,7 @@ class SettingsStore internal constructor(
         // 助手
         val SELECT_ASSISTANT = stringPreferencesKey("select_assistant")
         val ASSISTANTS = stringPreferencesKey("assistants")
+        val CORE_AUTO_MEMORY_SINCE = stringPreferencesKey("kaithub_core_auto_memory_since")
         val ASSISTANT_TAGS = stringPreferencesKey("assistant_tags")
 
         // 搜索
@@ -279,6 +281,13 @@ class SettingsStore internal constructor(
             state.value = if (normalized == updated) updated else normalized
         }
         persist()
+    }
+
+    internal suspend fun setSharedChatProvider(provider: ProviderSetting.OpenAI?, defaultId: Uuid?) {
+        awaitLoaded()
+        synchronized(stateLock) {
+            state.value = state.value.copy(sharedChatProvider = provider, sharedChatDefaultId = defaultId)
+        }
     }
 
     // 连续修改只写最新的一份：排队等锁的调用拿到锁时，它的修改多半已经被前一次写盘带上了。

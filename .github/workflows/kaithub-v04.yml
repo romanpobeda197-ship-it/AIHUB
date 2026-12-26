@@ -44,6 +44,7 @@ jobs:
             echo 'KAITHUB_PREVIEW_KEYSTORE_B64 is not configured' >&2
             exit 1
           fi
+          umask 077
           key_path="$RUNNER_TEMP/kaithub-preview.p12"
           printf '%s' "$PREVIEW_KEYSTORE_B64" | base64 --decode > "$key_path"
           chmod 600 "$key_path"
@@ -52,8 +53,6 @@ jobs:
         shell: bash
         env:
           KAITHUB_PREVIEW_STORE_PASSWORD: ${{ secrets.KAITHUB_PREVIEW_STORE_PASSWORD }}
-          KAITHUB_PREVIEW_KEY_ALIAS: ${{ secrets.KAITHUB_PREVIEW_KEY_ALIAS }}
-          KAITHUB_PREVIEW_KEY_PASSWORD: ${{ secrets.KAITHUB_PREVIEW_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           git diff --exit-code

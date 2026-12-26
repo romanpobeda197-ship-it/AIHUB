@@ -5,7 +5,8 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.data.datastore.findModelById
+import me.rerere.rikkahub.data.datastore.findChatModelById
+import me.rerere.rikkahub.data.datastore.resolveChatModel
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import kotlin.uuid.Uuid
@@ -69,7 +70,7 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
                     config.builtInSearch
                 } else {
                     // 内置搜索是模型自身的能力，换模型后跟随新模型的开关
-                    settings.findModelById(updated.chatModelId)?.tools?.contains(BuiltInTools.Search) == true
+                    settings.findChatModelById(updated.chatModelId)?.tools?.contains(BuiltInTools.Search) == true
                 }
             ),
             modeInjectionIds = updated.modeInjectionIds,
@@ -110,10 +111,10 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
 
 /** 会话使用的聊天模型；会话开始后内置搜索以会话上固定的开关为准。 */
 fun Settings.getChatModelOf(conversation: Conversation): Model? {
-    val assistantModel = findModelById(getStoredAssistantOf(conversation).chatModelId ?: chatModelId)
+    val assistantModel = resolveChatModel(getStoredAssistantOf(conversation).chatModelId)
     val config = conversation.config ?: return assistantModel
     // 固定的模型被删除后退回助手当前的模型，内置搜索也跟随该模型自身的开关
-    val model = findModelById(config.chatModelId) ?: return assistantModel
+    val model = findChatModelById(config.chatModelId) ?: return assistantModel
     return model.copy(
         tools = if (config.builtInSearch) model.tools + BuiltInTools.Search else model.tools - BuiltInTools.Search
     )

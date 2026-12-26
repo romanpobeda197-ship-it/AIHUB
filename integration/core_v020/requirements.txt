@@ -4,3 +4,4 @@ python-docx
 openpyxl
 python-pptx
 PyJWT[crypto]>=2.10,<3
+httpx>=0.27,<1

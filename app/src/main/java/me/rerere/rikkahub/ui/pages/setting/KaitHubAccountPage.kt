@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
@@ -18,16 +20,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.LocalKaitHubAccountChat
+import me.rerere.rikkahub.data.datastore.CORE_AUTO_MEMORY_ACCOUNT_KEY
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_TELEGRAM_RETURN_SCHEME
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.withKaitHubProfile
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -39,6 +47,30 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val accountProfile = profile
+    val inAccountGraph = LocalKaitHubAccountChat.current
+    val settings = LocalSettings.current
+    val autoMemory = settings.coreAutoMemorySince
+    val legacyAutoMemory = autoMemory.isNotEmpty() && CORE_AUTO_MEMORY_ACCOUNT_KEY !in autoMemory
+    var showModels by remember(accountProfile?.account?.userId) { mutableStateOf(false) }
+    var showAccountId by remember(accountProfile?.account?.userId) { mutableStateOf(false) }
+    val admin = accountProfile?.account?.takeIf { it.role == "admin" }
+    if (showModels && admin != null) {
+        KaitHubModelAdminDialog(
+            userId = admin.userId,
+            vm = vm,
+            onDismiss = { showModels = false },
+        )
+    }
+    if (showAccountId && accountProfile != null) {
+        AlertDialog(
+            onDismissRequest = { showAccountId = false },
+            title = { Text(stringResource(R.string.kaithub_account_id)) },
+            text = { SelectionContainer { Text(accountProfile.account.userId) } },
+            confirmButton = {
+                TextButton(onClick = { showAccountId = false }) { Text(stringResource(android.R.string.ok)) }
+            },
+        )
+    }
 
     val browserLauncher = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) {
         // The tab result only returns the UI. Core verifies the account through polling.
@@ -97,13 +129,29 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                         val name = display.userNickname.ifBlank { stringResource(R.string.user_default_name) }
                         CardGroup {
                             item(
+                                onClick = { showAccountId = true },
                                 leadingContent = { UIAvatar(name, display.userAvatar, Modifier.size(44.dp)) },
+                                supportingContent = { Text(stringResource(R.string.kaithub_account_id)) },
                                 headlineContent = { Text(name) },
                             )
                             item(
                                 headlineContent = { Text(stringResource(R.string.kaithub_account_core_memory)) },
                                 supportingContent = { Text(stringResource(R.string.kaithub_account_core_memory_hint)) },
                             )
+                            if (inAccountGraph) {
+                                switchItem(
+                                    checked = autoMemory.isNotEmpty(),
+                                    enabled = !settings.init,
+                                    onCheckedChange = { vm.setCoreAutoMemory(accountProfile.account.userId, it) },
+                                    headlineContent = { Text(stringResource(R.string.kaithub_core_auto_memory)) },
+                                    supportingContent = {
+                                        Text(stringResource(
+                                            if (legacyAutoMemory) R.string.kaithub_core_auto_memory_legacy
+                                            else R.string.kaithub_core_auto_memory_hint
+                                        ))
+                                    },
+                                )
+                            }
                             item(
                                 headlineContent = { Text(stringResource(R.string.kaithub_account_tool_calls)) },
                                 supportingContent = {
@@ -114,6 +162,16 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                                     ))
                                 },
                             )
+                        }
+                    }
+                    if (accountProfile.account.role == "admin") {
+                        item {
+                            CardGroup {
+                                item(
+                                    onClick = { showModels = true },
+                                    headlineContent = { Text(stringResource(R.string.kaithub_admin_models)) },
+                                )
+                            }
                         }
                     }
                 }

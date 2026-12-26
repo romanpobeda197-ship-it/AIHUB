@@ -14,9 +14,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.withCoreAutoMemory
 import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
 import me.rerere.rikkahub.data.kaithub.KaitHubLocalSessionException
+import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalogEdit
+import me.rerere.rikkahub.data.kaithub.KaitHubSession
 import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.kaithub.TelegramLoginAttempt
 import me.rerere.rikkahub.data.kaithub.TelegramLoginResult
@@ -29,6 +33,7 @@ import java.net.UnknownHostException
 internal class KaitHubAccountVM(
     private val api: KaitHubAccountApi,
     private val sessions: KaitHubSessionRepository,
+    private val settingsStore: SettingsStore,
 ) : ViewModel() {
     data class UiState(
         val busy: Boolean = false,
@@ -67,7 +72,7 @@ internal class KaitHubAccountVM(
         }
         mutableState.update { it.copy(waitingForTelegram = false) }
         loginStep(R.string.kaithub_account_error_profile) {
-            sessions.acceptVerifiedSession(result.session(), expectedUserId = result.userId)
+            acceptVerifiedAfterTelegram(result)
         }
     }
 
@@ -90,6 +95,40 @@ internal class KaitHubAccountVM(
     fun signOutLocally() = runOperation(R.string.kaithub_account_error_logout) {
         sessions.clearLocalSession()
         mutableState.update { it.copy(restored = true) }
+    }
+
+    fun setCoreAutoMemory(userId: String, enabled: Boolean) = runOperation(R.string.kaithub_core_auto_memory_error) {
+        if (sessions.sessionFor(userId) == null) throw KaitHubHttpException(401)
+        settingsStore.update { it.withCoreAutoMemory(enabled, System.currentTimeMillis()) }
+    }
+
+    suspend fun adminModelCatalog(userId: String) =
+        api.modelCatalog(requireAdminSession(userId), admin = true)
+
+    suspend fun updateAdminCatalog(userId: String, expectedRevision: Long, edit: KaitHubModelCatalogEdit) =
+        api.updateModelCatalog(requireAdminSession(userId), expectedRevision, edit)
+
+    private suspend fun requireAdminSession(userId: String): KaitHubSession {
+        val account = profile.value?.account
+        if (account == null || account.userId != userId || account.role != "admin") throw KaitHubHttpException(403)
+        return sessions.sessionFor(userId) ?: throw KaitHubHttpException(401)
+    }
+
+    private suspend fun acceptVerifiedAfterTelegram(result: TelegramLoginResult) {
+        val session = result.session()
+        repeat(3) { attempt ->
+            try {
+                sessions.acceptVerifiedSession(session, expectedUserId = result.userId)
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (attempt == 2 || !error.isTemporaryPollFailure()) throw error
+                // Telegram confirmation has already consumed the one-time poll token.
+                // Retry the account profile check with the same verified session.
+                delay(2_000L * (attempt + 1))
+            }
+        }
     }
 
     private suspend fun awaitTelegram(attempt: TelegramLoginAttempt): TelegramLoginResult {

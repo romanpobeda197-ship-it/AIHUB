@@ -5,6 +5,8 @@ from contextlib import closing
 from starlette.responses import JSONResponse, Response
 
 import auth
+import model_catalog
+import model_gateway
 import tool_registry as registry
 import usage
 
@@ -21,6 +23,8 @@ def install_routes(mcp, connect, get_token):
     with closing(connect()) as db, db:
         auth.init_session_mcp_schema(db)
         usage.init_schema(db)
+        model_catalog.init_schema(db)
+    model_gateway.install_routes(mcp, connect, get_token)
 
     @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
     async def mcp_token(request):
@@ -139,6 +143,26 @@ def install_routes(mcp, connect, get_token):
                 ]
             })
 
+    @mcp.custom_route("/api/v1/models", methods=["GET"])
+    async def account_models(request):
+        with closing(connect()) as db:
+            try:
+                user = registry.require_account(db, get_token())
+            except PermissionError:
+                return response({"error": "Unauthorized"}, 401)
+            if user["scope"] != "account":
+                return response({"error": "Forbidden"}, 403)
+            return response(model_catalog.list_models(db))
+
+    @mcp.custom_route("/api/v1/admin/models", methods=["GET"])
+    async def admin_models(request):
+        with closing(connect()) as db:
+            try:
+                registry.require_admin(db, get_token())
+            except PermissionError:
+                return response({"error": "Forbidden"}, 403)
+            return response(model_catalog.list_models(db, admin=True))
+
 
     @mcp.custom_route(
         "/api/v1/admin/control", methods=["POST"]
@@ -216,10 +240,22 @@ def install_routes(mcp, connect, get_token):
                     if cursor.rowcount != 1:
                         raise ValueError()
 
+                elif action == "model_upsert":
+                    model_catalog.upsert(db, data)
+
+                elif action == "model_enabled":
+                    model_catalog.set_enabled(db, data)
+
+                elif action == "model_default":
+                    model_catalog.set_default(db, data)
+
                 else:
                     raise ValueError()
 
             return response({"status": "ok"})
+
+        except model_catalog.RevisionConflict:
+            return response({"error": "Catalog changed; reload models"}, 409)
 
         except PermissionError:
             return response({"error": "Forbidden"}, 403)

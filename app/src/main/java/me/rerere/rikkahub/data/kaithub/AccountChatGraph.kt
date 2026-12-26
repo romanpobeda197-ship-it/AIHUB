@@ -44,7 +44,10 @@ internal class AccountChatGraph(
             module {
                 single { sessions }
                 single { api }
-                if (session != null) single { KaitHubCoreMemory(api, session) }
+                if (session != null) {
+                    single { KaitHubCoreMemory(api, session) }
+                    single { KaitHubSharedChat(api, session) }
+                }
             },
         )
     }
@@ -53,6 +56,19 @@ internal class AccountChatGraph(
     private val scope = koin.get<AppScope>()
 
     init {
+        koin.getOrNull<KaitHubSharedChat>()?.let { sharedChat ->
+            scope.launch {
+                ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    api.catalogUpdates.collect {
+                        sharedChat.refresh(store.settingsStore)
+                        val settings = store.settingsStore.settingsFlow.value
+                        if (settings.sharedChatProvider != null && settings.coreAutoMemorySince.isNotEmpty()) {
+                            koin.get<MemoryConsolidationScheduler>().resumePending()
+                        }
+                    }
+                }
+            }
+        }
         scope.launch(Dispatchers.IO) {
             koin.get<MediaCreationService>().resumePending()
             koin.get<MemoryConsolidationScheduler>().resumePending()
@@ -74,6 +90,7 @@ internal class AccountChatGraph(
         val client = koin.get<OkHttpClient>()
         client.dispatcher.cancelAll()
         koin.getOrNull<KaitHubCoreMemory>()?.close()
+        koin.getOrNull<KaitHubSharedChat>()?.close()
         koin.get<McpManager>().shutdown()
         koin.get<ChatService>().shutdown()
         koin.get<MemoryConsolidationScheduler>().shutdown()

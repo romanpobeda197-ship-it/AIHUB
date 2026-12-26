@@ -4,7 +4,7 @@ set -euo pipefail
 
 core_dir=/opt/aihub/telegram-release
 container=kaithub-core-telegram
-revision=b4c0675a5a3561a682e842124c1a7612e2e4677a
+revision=c253c293bdb5d9463e20d03d72baf5101c0d581d
 files=(auth.py admin_api.py telegram_auth.py telegram_oidc.py)
 
 docker inspect --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}' "$container" |
@@ -43,6 +43,7 @@ versions = {
         "e895e0f17de25819dbb3ff54346916f1f2f02b3432a31ecaed89d671b3499c37",
     ),
     "telegram_auth.py": (
+        "e35d6c3b9d566c9fad22fe9994d2f8e4e9ecacec0ec347cb71f87f97694d4e02",
         "2cb68815e5d7950dc78cc1a79f159c7e5fa51931b1a344581644eac4c4efd0ff",
         "686c9f446d592731248d87c951794329a327d08b4794301e29c3dc6c26dd68a9",
         "6b12bc92bd44ca997cdf7c24ab92033763b4a9ba832820d47e8ec8caf50d2a51",

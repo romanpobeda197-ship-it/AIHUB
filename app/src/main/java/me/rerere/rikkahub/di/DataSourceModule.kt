@@ -14,6 +14,8 @@ import me.rerere.common.http.AcceptLanguageBuilder
 import me.rerere.mediagen.provider.MediaGenerationManager
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.kaithub.AccountLocalStore
+import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
+import me.rerere.rikkahub.data.kaithub.KaitHubSharedChat
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.data.ai.AIRequestInterceptor
 import me.rerere.rikkahub.data.ai.ConversationMetaGenerator
@@ -148,6 +150,7 @@ internal fun dataSourceModule(account: AccountLocalStore? = null) = module {
             conversationRepo = get(),
             consolidationDao = get(),
             settingsStore = get(),
+            coreMemory = getOrNull<KaitHubCoreMemory>(),
         )
     }
 
@@ -259,7 +262,13 @@ internal fun dataSourceModule(account: AccountLocalStore? = null) = module {
     }
 
     single {
-        ProviderManager(client = get(), context = get(), accountCredentials = get<ProviderAccountManager>())
+        val sharedChat = getOrNull<KaitHubSharedChat>()
+        ProviderManager(
+            client = get(),
+            context = get(),
+            accountCredentials = get<ProviderAccountManager>(),
+            openAIOverride = sharedChat?.let { it::providerFor },
+        )
     }
 
     single { BackupManager(context = get(), database = get(), settingsStore = get(), json = get()) }

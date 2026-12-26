@@ -175,22 +175,25 @@ class TelegramAuthTest(unittest.TestCase):
         self.assertEqual(self.client.post(telegram_auth.EXCHANGE, json=poll).status_code, 410)
         self.assertEqual(self.client.get(telegram_auth.CALLBACK, params={"state": params["state"][0], "code": "test"}).status_code, 410)
 
-    def test_android_return_link_contains_no_credentials(self):
+    def test_android_redirect_contains_no_credentials(self):
         login, params = self.begin(android=True)
         state = params["state"][0]
         id_token = self.signed_token(params["nonce"][0])
         with patch.object(telegram_auth, "_exchange_code", return_value=id_token):
-            callback = self.client.get(telegram_auth.CALLBACK, params={"state": state, "code": "test-code"})
-        self.assertEqual(callback.status_code, 200)
-        self.assertIn(f'href="{telegram_auth.ANDROID_RETURN_URI}"', callback.text)
-        self.assertIn("window.location.replace", callback.text)
-        self.assertIn("script-src 'nonce-", callback.headers["content-security-policy"])
+            callback = self.client.get(
+                telegram_auth.CALLBACK,
+                params={"state": state, "code": "test-code"},
+                follow_redirects=False,
+            )
+        self.assertEqual(callback.status_code, 302)
+        self.assertEqual(callback.headers["location"], telegram_auth.ANDROID_RETURN_URI)
+        self.assertEqual(callback.headers["cache-control"], "no-store")
         self.assertEqual(callback.headers["referrer-policy"], "no-referrer")
         for value in (state, "test-code", id_token, login["poll_token"]):
-            self.assertNotIn(value, callback.text)
+            self.assertNotIn(value, callback.headers["location"] + callback.text)
         issued = self.client.post(telegram_auth.EXCHANGE, json={"poll_token": login["poll_token"]})
         self.assertEqual(issued.status_code, 200)
-        self.assertNotIn(issued.json()["token"], callback.text)
+        self.assertNotIn(issued.json()["token"], callback.headers["location"] + callback.text)
 
     def test_startup_upgrades_existing_login_attempts(self):
         with closing(self.connect()) as db, db:

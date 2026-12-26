@@ -42,8 +42,10 @@ import me.rerere.rikkahub.data.ai.transformers.transformThinkTags
 import me.rerere.rikkahub.data.ai.transformers.transforms
 import me.rerere.rikkahub.data.ai.transformers.visualTransforms
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.kaithub.isKaitHubSharedProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MemoryFile
@@ -108,7 +110,7 @@ class ChatRequestFactory(
         val assistant = settings.getAssistantOf(conversation)
         val model = settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
-        val provider = model.findProvider(settings.providers) ?: error("Provider not found")
+        val provider = model.findProvider(settings.chatProviders) ?: error("Provider not found")
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -149,7 +151,7 @@ class ChatRequestFactory(
             messages = messages,
             tools = turn.tools,
             stream = turn.assistant.streamOutput,
-            retry = turn.settings.retryPolicy(),
+            retry = turn.retryPolicy(),
         )
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>): StepRequest {
@@ -207,7 +209,7 @@ class ChatRequestFactory(
         val (requestMessages, params) = buildStep(turn, messages)
         // 压缩指令不经过输入转换器，模板转换器会把其中的花括号当成模板语法
         val result = withRetry(
-            policy = turn.settings.retryPolicy(),
+            policy = turn.retryPolicy(),
             onRetry = { Log.w(TAG, "Compression request failed, retrying in ${it.delay}", it.cause) },
         ) {
             usageRecorder.wrap(
@@ -285,7 +287,12 @@ class ChatRequestFactory(
             },
             sessionId = turn.conversationId.toString(),
         )
-        return StepRequest(requestMessages, params)
+        val gatewayParams = if (turn.providerSetting.isKaitHubSharedProvider()) {
+            params.copy(customHeaders = emptyList(), customBody = emptyList())
+        } else {
+            params
+        }
+        return StepRequest(requestMessages, gatewayParams)
     }
 }
 
@@ -349,6 +356,9 @@ internal fun backgroundTextGenerationParams(
     customBody = model.customBodies,
     sessionId = sessionId.toString(),
 )
+
+private fun ChatTurnContext.retryPolicy() =
+    if (providerSetting.isKaitHubSharedProvider()) RetryPolicy.NONE else settings.retryPolicy()
 
 internal fun Settings.retryPolicy() =
     if (networkSetting.enableAutoRetry) RetryPolicy.NETWORK else RetryPolicy.NONE

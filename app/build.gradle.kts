@@ -95,8 +95,6 @@ android {
                 val required = listOf(
                     "KAITHUB_PREVIEW_KEYSTORE_PATH",
                     "KAITHUB_PREVIEW_STORE_PASSWORD",
-                    "KAITHUB_PREVIEW_KEY_ALIAS",
-                    "KAITHUB_PREVIEW_KEY_PASSWORD",
                 ).associateWith { name ->
                     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
                         ?: error("Missing preview signing value: $name")
@@ -104,8 +102,9 @@ android {
                 storeFile = file(required.getValue("KAITHUB_PREVIEW_KEYSTORE_PATH"))
                 require(storeFile?.isFile == true) { "Preview signing key file is missing" }
                 storePassword = required.getValue("KAITHUB_PREVIEW_STORE_PASSWORD")
-                keyAlias = required.getValue("KAITHUB_PREVIEW_KEY_ALIAS")
-                keyPassword = required.getValue("KAITHUB_PREVIEW_KEY_PASSWORD")
+                storeType = "PKCS12"
+                keyAlias = "kaithub-preview"
+                keyPassword = required.getValue("KAITHUB_PREVIEW_STORE_PASSWORD")
             }
         }
     }

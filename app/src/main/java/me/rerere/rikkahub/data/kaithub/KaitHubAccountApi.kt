@@ -1,11 +1,16 @@
 package me.rerere.rikkahub.data.kaithub
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import me.rerere.common.http.await
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -110,6 +115,8 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
 
     private val json = Json { ignoreUnknownKeys = true }
     private val core = KAIT_HUB_CORE_ORIGIN.toHttpUrl()
+    private val mutableCatalogRevision = MutableStateFlow(0L)
+    internal val catalogUpdates = mutableCatalogRevision.asStateFlow()
 
     internal suspend fun startTelegramLogin(): TelegramLoginAttempt = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -159,6 +166,57 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             }
             result
         }
+    }
+
+    internal suspend fun modelCatalog(
+        session: KaitHubSession,
+        admin: Boolean = false,
+    ): KaitHubModelCatalog = withContext(Dispatchers.IO) {
+        require(session.server == core) { "Unexpected KaitHUB server" }
+        val path = if (admin) "api/v1/admin/models" else "api/v1/models"
+        val request = Request.Builder()
+            .url(core.newBuilder().addPathSegments(path).build())
+            .header("Authorization", "Bearer ${session.token}")
+            .header("Accept", "application/json")
+            .build()
+        client.newCall(request).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            decode<KaitHubModelCatalog>(response)
+        }
+    }
+
+    internal suspend fun updateModelCatalog(
+        session: KaitHubSession,
+        expectedRevision: Long,
+        edit: KaitHubModelCatalogEdit,
+    ): Unit = withContext(Dispatchers.IO) {
+        require(session.server == core) { "Unexpected KaitHUB server" }
+        val body = buildJsonObject {
+            put("id", edit.id)
+            put("expected_revision", expectedRevision)
+            when (edit) {
+                is KaitHubModelCatalogEdit.Add -> {
+                    put("action", "model_upsert")
+                    put("name", edit.name)
+                    put("protocol", "openai_chat")
+                    put("enabled", false)
+                }
+                is KaitHubModelCatalogEdit.Enabled -> {
+                    put("action", "model_enabled")
+                    put("enabled", edit.enabled)
+                }
+                is KaitHubModelCatalogEdit.Default -> put("action", "model_default")
+            }
+        }
+        val request = Request.Builder()
+            .url(core.newBuilder().addPathSegments("api/v1/admin/control").build())
+            .header("Authorization", "Bearer ${session.token}")
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+        }
+        mutableCatalogRevision.update { it + 1 }
     }
 
     internal suspend fun issueMcpCredential(session: KaitHubSession): KaitHubMcpCredential =

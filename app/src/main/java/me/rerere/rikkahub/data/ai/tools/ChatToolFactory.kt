@@ -64,8 +64,8 @@ class ChatToolFactory(
         val tools = buildList {
             if (assistant.enableMemory) {
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
-                coreMemory?.tools()?.let { addAll(it) }
             }
+            coreMemory?.tools()?.let { addAll(it) }
             if (externalSearchAvailable && shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))
             }

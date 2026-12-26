@@ -60,7 +60,10 @@ data class Settings(
     val ocrPrompt: String = DEFAULT_OCR_PROMPT,
     val assistantId: Uuid = DEFAULT_ASSISTANT_ID,
     val providers: List<ProviderSetting> = DEFAULT_PROVIDERS,
+    @Transient val sharedChatProvider: ProviderSetting.OpenAI? = null,
+    @Transient val sharedChatDefaultId: Uuid? = null,
     val assistants: List<Assistant> = DEFAULT_ASSISTANTS,
+    val coreAutoMemorySince: Map<String, Long> = emptyMap(),
     val assistantTags: List<Tag> = emptyList(),
     val searchServices: List<SearchServiceOptions> = listOf(SearchServiceOptions.DEFAULT),
     val searchCommonOptions: SearchCommonOptions = SearchCommonOptions(),
@@ -91,6 +94,17 @@ data class Settings(
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
         fun dummy() = Settings(init = true)
     }
+}
+
+internal const val CORE_AUTO_MEMORY_ACCOUNT_KEY = "account"
+
+internal fun Settings.coreAutoMemoryConsent(assistant: Assistant): Long? =
+    coreAutoMemorySince[CORE_AUTO_MEMORY_ACCOUNT_KEY]
+        ?: coreAutoMemorySince[assistant.id.toString()]?.takeIf { assistant.enableMemory }
+
+internal fun Settings.withCoreAutoMemory(enabled: Boolean, now: Long): Settings {
+    val consent = coreAutoMemorySince[CORE_AUTO_MEMORY_ACCOUNT_KEY] ?: now
+    return copy(coreAutoMemorySince = if (enabled) mapOf(CORE_AUTO_MEMORY_ACCOUNT_KEY to consent) else emptyMap())
 }
 
 @Serializable

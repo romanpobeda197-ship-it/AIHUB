@@ -89,6 +89,10 @@ internal fun Settings.withoutInvalidReferences(): Settings {
         selectedASRProviderId = settings.selectedASRProviderId
             ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
             ?: asrProviders.firstOrNull()?.id,
+        coreAutoMemorySince = settings.coreAutoMemorySince.filter { (id, since) ->
+            since > 0 && (id == CORE_AUTO_MEMORY_ACCOUNT_KEY ||
+                settings.assistants.any { it.enableMemory && it.id.toString() == id })
+        },
         favoriteModels = settings.favoriteModels.filter { it in validModelIds }.distinct(),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },
