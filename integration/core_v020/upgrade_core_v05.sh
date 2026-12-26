@@ -163,21 +163,30 @@ import time
 import httpx
 
 uri = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
+base = "http://127.0.0.1:8090/api/v1"
+protected = ("me", "models", "admin/models")
 with httpx.Client(timeout=2, trust_env=False) as client:
     for _ in range(12):
         try:
             with closing(sqlite3.connect(uri, uri=True)) as db:
                 db.execute("SELECT routing_role FROM model_catalog LIMIT 0")
                 db.execute("SELECT account_daily FROM model_chat_limits LIMIT 0")
-            expected = {"me": 401, "models": 401, "admin/models": 403}
-            if all(client.get(f"http://127.0.0.1:8090/api/v1/{path}").status_code == status
-                   for path, status in expected.items()):
+            # BearerGate handles all three requests before any account or admin handler.
+            statuses = {path: client.get(f"{base}/{path}").status_code for path in protected}
+            # An empty exchange request reaches a public handler without creating a session.
+            exchange = client.post(f"{base}/auth/telegram/exchange", json={}).status_code
+            if all(status == 401 for status in statuses.values()) and exchange == 400:
+                print("Core прошёл проверку HTTP и схемы SQLite.")
                 break
-        except (sqlite3.Error, httpx.HTTPError):
-            pass
+            failure = ", ".join(f"{path}={status}" for path, status in statuses.items())
+            failure += f", auth/telegram/exchange={exchange}"
+        except sqlite3.Error as error:
+            failure = f"SQLite: {getattr(error, 'sqlite_errorname', type(error).__name__)}"
+        except httpx.HTTPError as error:
+            failure = f"HTTP: {type(error).__name__}"
         time.sleep(1)
     else:
-        raise SystemExit("Core не прошёл проверку после перезапуска.")
+        raise SystemExit(f"Core не прошёл проверку после перезапуска ({failure}).")
 PY
 if [[ "$models" == --set-models ]]; then
     docker exec -i -w /app "$container" python3 - --assign < "$scratch/configure_model_tiers.py"
