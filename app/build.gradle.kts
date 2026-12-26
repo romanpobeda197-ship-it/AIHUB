@@ -16,6 +16,8 @@ plugins {
 
 val standalonePreview = providers.gradleProperty("kaithubStandalonePreview").orNull == "true"
 val signedPreview = providers.gradleProperty("kaithubSignedPreview").orNull == "true"
+val kaithubFinalRelease = providers.gradleProperty("kaithubFinalRelease").orNull == "true"
+require(!kaithubFinalRelease || signedPreview) { "KaitHUB final release requires persistent signing" }
 val previewBuildNumber = providers.gradleProperty("kaithubPreviewBuildNumber").orNull?.toIntOrNull()
 if (signedPreview) {
     require(standalonePreview && previewBuildNumber != null) {
@@ -38,14 +40,18 @@ android {
 
     defaultConfig {
         applicationId = if (standalonePreview) "pro.nrtstudio.kaithub" else "me.rerere.rikkahub"
-        manifestPlaceholders["launcherLabel"] = if (standalonePreview) "KaitHUB Preview" else "@string/app_name"
+        manifestPlaceholders["launcherLabel"] = when {
+            kaithubFinalRelease -> "KaitHUB"
+            standalonePreview -> "KaitHUB Preview"
+            else -> "@string/app_name"
+        }
         minSdk = 26
         targetSdk = 37
         versionCode = if (standalonePreview && previewBuildNumber != null) 201 + previewBuildNumber else 201
-        versionName = if (standalonePreview && previewBuildNumber != null) {
-            "0.4.0-preview.$previewBuildNumber"
-        } else {
-            "0.4.0-preview.3"
+        versionName = when {
+            kaithubFinalRelease -> "0.4.0"
+            standalonePreview && previewBuildNumber != null -> "0.4.0-preview.$previewBuildNumber"
+            else -> "0.4.0-preview.3"
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -111,7 +117,8 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (kaithubFinalRelease) applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName(if (kaithubFinalRelease) "preview" else "release")
             optimization {
                 enable = true
             }

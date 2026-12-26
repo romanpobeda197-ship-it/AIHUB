@@ -18,7 +18,19 @@ wait_for_chat() {
   return 1
 }
 
-adb install -g "$1"
+first_install_time() {
+  adb shell dumpsys package "$package" | awk '/firstInstallTime=/ && !seen++ { print }'
+}
+
+if [[ $# -eq 2 ]]; then
+  adb install -g "$2"
+  before=$(first_install_time)
+  test -n "$before"
+  adb install -r -g "$1"
+  test "$(first_install_time)" = "$before"
+else
+  adb install -g "$1"
+fi
 adb shell am start -W -n "$activity"
 wait_for_chat
 pid=$(adb shell pidof "$package" | tr -d '\r')
