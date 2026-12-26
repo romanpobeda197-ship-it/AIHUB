@@ -1946,4 +1946,13 @@
   <string name="kaithub_admin_model_denied">Administrator access is required.</string>
   <string name="kaithub_admin_model_conflict">The catalog has changed. Reload it and try again.</string>
   <string name="kaithub_admin_model_error">Could not load or update shared models.</string>
+  <string name="kaithub_model_fallback">Allow a backup model if the provider rejects the request</string>
+  <string name="kaithub_routing_settings">Routing and capabilities</string>
+  <string name="kaithub_role_standard">Standard</string>
+  <string name="kaithub_role_economy">Economy</string>
+  <string name="kaithub_role_work">Work</string>
+  <string name="kaithub_role_fallback">Backup</string>
+  <string name="kaithub_model_tools">Function tools</string>
+  <string name="kaithub_daily_account_limit">Daily calls per account (max %1$d)</string>
+  <string name="kaithub_daily_global_limit">Daily shared calls (max %1$d)</string>
 </resources>

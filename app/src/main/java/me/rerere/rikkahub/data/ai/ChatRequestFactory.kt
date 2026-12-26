@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.RetryPolicy
@@ -15,6 +16,7 @@ import me.rerere.ai.agent.withRetry
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.Tool
+import me.rerere.ai.provider.CustomBody
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -45,6 +47,8 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.kaithub.KAIT_HUB_AUTO_MODEL
+import me.rerere.rikkahub.data.kaithub.effectiveReasoningLevel
 import me.rerere.rikkahub.data.kaithub.isKaitHubSharedProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
@@ -76,6 +80,7 @@ class ChatTurnContext(
     val memories: List<MemoryFile>,
     val tools: List<Tool>,
     val workMode: Boolean = false,
+    val allowSharedModelFallback: Boolean = false,
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -121,6 +126,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             workMode = conversation.config?.workMode == true,
+            allowSharedModelFallback = conversation.config?.allowSharedModelFallback == true,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             tools = chatToolFactory.createTools(
                 settings = settings,
@@ -284,7 +290,7 @@ class ChatRequestFactory(
             topP = assistant.topP,
             maxTokens = assistant.maxTokens,
             tools = turn.tools,
-            reasoningLevel = assistant.reasoningLevel,
+            reasoningLevel = turn.model.effectiveReasoningLevel(assistant.reasoningLevel),
             customHeaders = buildList {
                 addAll(assistant.customHeaders)
                 addAll(turn.model.customHeaders)
@@ -296,7 +302,17 @@ class ChatRequestFactory(
             sessionId = turn.conversationId.toString(),
         )
         val gatewayParams = if (turn.providerSetting.isKaitHubSharedProvider()) {
-            params.copy(customHeaders = emptyList(), customBody = emptyList())
+            val routing = buildList {
+                if (turn.model.modelId == KAIT_HUB_AUTO_MODEL && turn.workMode) {
+                    add(CustomBody("kaithub_work", JsonPrimitive(true)))
+                }
+                if (turn.allowSharedModelFallback && turn.model.modelId != KAIT_HUB_AUTO_MODEL &&
+                    turn.settings.sharedChatProvider?.models?.any { it.modelId == KAIT_HUB_AUTO_MODEL } == true
+                ) {
+                    add(CustomBody("kaithub_fallback", JsonPrimitive(true)))
+                }
+            }
+            params.copy(customHeaders = emptyList(), customBody = routing)
         } else {
             params
         }

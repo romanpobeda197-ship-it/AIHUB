@@ -49,6 +49,7 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.NodeFavoriteTarget
 import me.rerere.rikkahub.data.model.getAssistantOf
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.repository.FavoriteRepository
 import me.rerere.rikkahub.service.BackgroundShellManager
@@ -317,8 +318,16 @@ class ChatVM(
     // 设置聊天模型
     fun setChatModel(model: Model) {
         viewModelScope.launch {
-            chatService.updateChatAssistant(_conversationId) { it.copy(chatModelId = model.id) }
+            chatService.updateChatModel(_conversationId, model)
         }
+    }
+
+    fun setChatReasoning(level: ReasoningLevel) {
+        viewModelScope.launch { chatService.updateChatReasoning(_conversationId, level) }
+    }
+
+    fun setChatModelFallback(enabled: Boolean) {
+        viewModelScope.launch { chatService.updateChatModelFallback(_conversationId, enabled) }
     }
 
     fun updateWorkMode(enabled: Boolean) {

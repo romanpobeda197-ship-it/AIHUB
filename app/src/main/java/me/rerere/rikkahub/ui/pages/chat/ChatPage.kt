@@ -375,6 +375,7 @@ private fun ChatPageContent(
                         onDismiss = { showBackgroundTasks = false },
                     )
                 }
+                val modelUnavailable = stringResource(R.string.model_list_select_model)
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
@@ -398,7 +399,7 @@ private fun ChatPageContent(
                     },
                     onSendClick = {
                         if (currentChatModel == null) {
-                            toaster.show("请先选择模型", type = ToastType.Error)
+                            toaster.show(modelUnavailable, type = ToastType.Error)
                             return@ChatInput
                         }
                         if (inputState.isEditing()) {
@@ -425,7 +426,9 @@ private fun ChatPageContent(
                         inputState.clearInput()
                     },
                     onUpdateChatModel = vm::setChatModel,
-                    onUpdateAssistant = vm::updateAssistant,
+                    onUpdateReasoning = vm::setChatReasoning,
+                    allowSharedModelFallback = conversation.config?.allowSharedModelFallback == true,
+                    onUpdateSharedModelFallback = vm::setChatModelFallback,
                     onMoreClick = {
                         showFilesSheet = true
                     },

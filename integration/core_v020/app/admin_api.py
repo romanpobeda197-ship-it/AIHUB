@@ -251,6 +251,12 @@ def install_routes(mcp, connect, get_token):
                 elif action == "model_default":
                     model_catalog.set_default(db, data)
 
+                elif action == "model_routing":
+                    model_catalog.set_routing(db, data)
+
+                elif action == "model_limits":
+                    model_catalog.set_limits(db, data)
+
                 else:
                     raise ValueError()
 

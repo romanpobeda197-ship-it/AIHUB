@@ -9,6 +9,8 @@ import me.rerere.common.http.await
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
@@ -266,9 +268,14 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
     ): Unit = withContext(Dispatchers.IO) {
         require(session.server == core) { "Unexpected KaitHUB server" }
         val body = buildJsonObject {
-            put("id", edit.id)
+            edit.id?.let { put("id", it) }
             put("expected_revision", expectedRevision)
             when (edit) {
+                is KaitHubModelCatalogEdit.Limits -> {
+                    put("action", "model_limits")
+                    put("account", edit.account)
+                    put("global", edit.total)
+                }
                 is KaitHubModelCatalogEdit.Add -> {
                     put("action", "model_upsert")
                     put("name", edit.name)
@@ -280,6 +287,14 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
                     put("enabled", edit.enabled)
                 }
                 is KaitHubModelCatalogEdit.Default -> put("action", "model_default")
+                is KaitHubModelCatalogEdit.Routing -> {
+                    put("action", "model_routing")
+                    put("routing_role", edit.role)
+                    put("supports_tools", edit.supportsTools)
+                    put("reasoning_efforts", buildJsonArray {
+                        edit.reasoningEfforts.forEach { add(JsonPrimitive(it)) }
+                    })
+                }
             }
         }
         val request = Request.Builder()

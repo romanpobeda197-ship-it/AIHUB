@@ -320,6 +320,7 @@ internal fun ModelField(
 @Composable
 fun ModelListSheet(
     state: ModelListState,
+    header: @Composable () -> Unit = {},
     onSelect: (Model) -> Unit,
 ) {
     if (!state.visible) return
@@ -350,6 +351,7 @@ fun ModelListSheet(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            header()
             ModelList(
                 currentModel = state.modelId,
                 providers = state.filteredProviders,

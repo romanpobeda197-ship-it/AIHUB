@@ -283,10 +283,16 @@ class SettingsStore internal constructor(
         persist()
     }
 
-    internal suspend fun setSharedChatProvider(provider: ProviderSetting.OpenAI?, defaultId: Uuid?) {
+    internal suspend fun setSharedChatProvider(
+        provider: ProviderSetting.OpenAI?,
+        defaultId: Uuid?,
+        fastId: Uuid? = null,
+    ) {
         awaitLoaded()
         synchronized(stateLock) {
-            state.value = state.value.copy(sharedChatProvider = provider, sharedChatDefaultId = defaultId)
+            state.value = state.value.copy(
+                sharedChatProvider = provider, sharedChatDefaultId = defaultId, sharedChatFastId = fastId,
+            )
         }
     }
 

@@ -276,7 +276,7 @@ class MemoryConsolidator(
         val memory = coreMemory ?: return emptyList()
         if (batches.isEmpty()) return emptyList()
         val provider = requireNotNull(settings.sharedChatProvider)
-        val model = provider.models.firstOrNull { it.id == settings.sharedChatDefaultId } ?: provider.models.first()
+        val model = provider.models.firstOrNull { it.id == (settings.sharedChatFastId ?: settings.sharedChatDefaultId) } ?: provider.models.first()
         val snippets = batches.flatMap { batch ->
             val assistant = requireNotNull(settings.getAssistantById(batch.conversation.assistantId))
             val consent = requireNotNull(settings.coreAutoMemoryConsent(assistant))

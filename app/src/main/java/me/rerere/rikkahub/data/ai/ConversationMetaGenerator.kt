@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai
 
 import android.content.Context
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -10,6 +11,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.kaithub.isKaitHubSharedProvider
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.utils.applyPlaceholders
@@ -81,7 +83,11 @@ class ConversationMetaGenerator(
                     )
                 ),
             ),
-            params = backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel),
+            params = if (provider.isKaitHubSharedProvider()) {
+                backgroundTextGenerationParams(model, conversation.id, ReasoningLevel.AUTO).copy(maxTokens = 256)
+            } else {
+                backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel)
+            },
         )
         return result.message.toText()
     }
@@ -94,5 +100,5 @@ internal fun Settings.resolveConversationMetaModel(conversation: Conversation): 
     val sharedModels = sharedChatProvider?.models ?: return null
     val current = getChatModelOf(conversation) ?: return null
     if (sharedModels.none { it.id == current.id }) return null
-    return sharedModels.find { it.id == sharedChatDefaultId } ?: current
+    return sharedModels.find { it.id == (sharedChatFastId ?: sharedChatDefaultId) } ?: current
 }

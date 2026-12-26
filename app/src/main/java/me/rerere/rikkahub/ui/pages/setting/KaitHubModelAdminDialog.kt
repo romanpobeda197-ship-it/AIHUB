@@ -3,12 +3,15 @@ package me.rerere.rikkahub.ui.pages.setting
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,13 +26,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
 import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalog
 import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalogEdit
+import me.rerere.rikkahub.data.kaithub.KaitHubModelLimits
+import me.rerere.rikkahub.data.kaithub.KaitHubCatalogModel
+import me.rerere.rikkahub.ui.components.ai.label
 import me.rerere.rikkahub.data.kaithub.modelIdPattern
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.switchItem
@@ -45,6 +53,7 @@ internal fun KaitHubModelAdminDialog(
     var error by remember(userId) { mutableStateOf<Int?>(null) }
     var id by remember(userId) { mutableStateOf("") }
     var name by remember(userId) { mutableStateOf("") }
+    var routingId by remember(userId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun loadCatalog(action: KaitHubModelCatalogEdit? = null, revision: Long = 0) {
@@ -98,6 +107,9 @@ internal fun KaitHubModelAdminDialog(
                     }
                 }
                 if (loaded != null) {
+                    if (loaded.dailyLimits != null && loaded.dailyLimitCaps != null) {
+                        item { DailyLimitsEditor(loaded.dailyLimits, loaded.dailyLimitCaps, busy, ::edit) }
+                    }
                     items(
                         loaded.models.filter { it.provider == "teamorouter" && it.protocol == "openai_chat" },
                         key = { it.id },
@@ -119,6 +131,21 @@ internal fun KaitHubModelAdminDialog(
                                     },
                                     headlineContent = { Text(stringResource(R.string.kaithub_admin_model_set_default)) },
                                 )
+                            }
+                            if (loaded.routing) {
+                                item(
+                                    onClick = if (busy) null else {
+                                        { routingId = if (routingId == model.id) null else model.id }
+                                    },
+                                    headlineContent = { Text(stringResource(R.string.kaithub_routing_settings)) },
+                                    supportingContent = { Text(stringResource(routingRoles[model.routingRole] ?: R.string.kaithub_role_standard)) },
+                                )
+                            }
+                        }
+                        if (routingId == model.id) {
+                            RoutingEditor(model, busy) { update ->
+                                routingId = null
+                                edit(update)
                             }
                         }
                     }
@@ -158,6 +185,99 @@ internal fun KaitHubModelAdminDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) }
         },
     )
+}
+
+@Composable
+private fun DailyLimitsEditor(
+    limits: KaitHubModelLimits,
+    caps: KaitHubModelLimits,
+    busy: Boolean,
+    onSave: (KaitHubModelCatalogEdit.Limits) -> Unit,
+) {
+    var accountInput by remember(limits) { mutableStateOf(limits.account.toString()) }
+    var totalInput by remember(limits) { mutableStateOf(limits.total.toString()) }
+    val account = accountInput.toIntOrNull() ?: 0
+    val total = totalInput.toIntOrNull() ?: 0
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = accountInput,
+            onValueChange = { accountInput = it.take(3) },
+            label = { Text(stringResource(R.string.kaithub_daily_account_limit, caps.account)) },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            enabled = !busy,
+        )
+        OutlinedTextField(
+            value = totalInput,
+            onValueChange = { totalInput = it.take(3) },
+            label = { Text(stringResource(R.string.kaithub_daily_global_limit, caps.total)) },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            enabled = !busy,
+        )
+        Button(
+            enabled = !busy && account in 1..caps.account && total in account..caps.total &&
+                (account != limits.account || total != limits.total),
+            onClick = { onSave(KaitHubModelCatalogEdit.Limits(account, total)) },
+        ) { Text(stringResource(R.string.common_save)) }
+    }
+}
+
+private val routingRoles = mapOf(
+    "standard" to R.string.kaithub_role_standard,
+    "economy" to R.string.kaithub_role_economy,
+    "work" to R.string.kaithub_role_work,
+    "fallback" to R.string.kaithub_role_fallback,
+)
+
+@Composable
+private fun RoutingEditor(
+    model: KaitHubCatalogModel,
+    busy: Boolean,
+    onSave: (KaitHubModelCatalogEdit.Routing) -> Unit,
+) {
+    var role by remember(model) { mutableStateOf(model.routingRole) }
+    var tools by remember(model) { mutableStateOf(model.supportsTools) }
+    var efforts by remember(model) { mutableStateOf(model.reasoningEfforts.toSet()) }
+    Column {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            routingRoles.forEach { (value, label) ->
+                FilterChip(
+                    selected = role == value,
+                    onClick = { role = value },
+                    label = { Text(stringResource(label)) },
+                    enabled = !busy,
+                )
+            }
+        }
+        CardGroup {
+            switchItem(
+                checked = tools,
+                enabled = !busy,
+                onCheckedChange = { tools = it },
+                headlineContent = { Text(stringResource(R.string.kaithub_model_tools)) },
+            )
+        }
+        Text(stringResource(R.string.reasoning_picker_title))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReasoningLevel.entries.filter { it != ReasoningLevel.AUTO }.forEach { level ->
+                FilterChip(
+                    selected = level.effort in efforts,
+                    onClick = {
+                        efforts = if (level.effort in efforts) efforts - level.effort else efforts + level.effort
+                    },
+                    label = { Text(level.label()) },
+                    enabled = !busy,
+                )
+            }
+        }
+        Button(
+            enabled = !busy,
+            onClick = { onSave(KaitHubModelCatalogEdit.Routing(model.id, role, tools, efforts.toList())) },
+        ) { Text(stringResource(R.string.common_save)) }
+    }
 }
 
 @StringRes

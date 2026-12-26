@@ -3,6 +3,10 @@
 import re
 
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,95}\Z")
+AUTO_MODEL = "kaithub:auto"
+REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+DAILY_LIMITS = {"account": 20, "global": 100}
+ROUTING_ROLES = ("standard", "economy", "work", "fallback")
 PROTOCOLS = {"openai_chat", "openai_responses", "anthropic_messages", "gemini"}
 
 
@@ -32,6 +36,21 @@ def init_schema(db):
         )
     """)
     db.execute("INSERT OR IGNORE INTO model_catalog_state VALUES (1, 0)")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS model_chat_limits (
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+            account_daily INTEGER NOT NULL,
+            global_daily INTEGER NOT NULL
+        )
+    """)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(model_catalog)")}
+    for name, definition in (
+        ("routing_role", "TEXT NOT NULL DEFAULT 'standard'"),
+        ("supports_tools", "INTEGER NOT NULL DEFAULT 1"),
+        ("reasoning_efforts", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if name not in columns:
+            db.execute(f"ALTER TABLE model_catalog ADD COLUMN {name} {definition}")
 
 
 def _bump(db):
@@ -105,22 +124,115 @@ def set_default(db, data):
     _bump(db)
 
 
+def set_routing(db, data):
+    if set(data) != {
+        "action", "id", "routing_role", "supports_tools", "reasoning_efforts", "expected_revision",
+    }:
+        raise ValueError("Invalid routing fields")
+    _require_revision(db, data)
+    role, tools, efforts = data["routing_role"], data["supports_tools"], data["reasoning_efforts"]
+    if (role not in ROUTING_ROLES or type(tools) is not bool
+            or not isinstance(efforts, list) or len(efforts) > len(REASONING_EFFORTS)
+            or any(effort not in REASONING_EFFORTS for effort in efforts)):
+        raise ValueError("Invalid routing configuration")
+    updated = db.execute("""
+        UPDATE model_catalog SET routing_role = ?, supports_tools = ?, reasoning_efforts = ?
+        WHERE id = ? AND protocol = 'openai_chat'
+    """, (role, int(tools), ",".join(e for e in REASONING_EFFORTS if e in efforts), data["id"]))
+    if updated.rowcount != 1:
+        raise ValueError("Unknown chat model")
+    if role != "standard":
+        db.execute("""
+            UPDATE model_catalog SET routing_role = 'standard'
+            WHERE routing_role = ? AND id <> ?
+        """, (role, data["id"]))
+    _bump(db)
+
+
+def daily_limits(db):
+    row = db.execute("SELECT account_daily, global_daily FROM model_chat_limits WHERE singleton = 1").fetchone()
+    return dict(zip(DAILY_LIMITS, row)) if row else DAILY_LIMITS.copy()
+
+
+def set_limits(db, data):
+    if set(data) != {"action", "account", "global", "expected_revision"}:
+        raise ValueError("Invalid daily limit fields")
+    _require_revision(db, data)
+    if any(type(data[key]) is not int or not 1 <= data[key] <= cap for key, cap in DAILY_LIMITS.items()):
+        raise ValueError("Invalid daily limit")
+    if data["account"] > data["global"]:
+        raise ValueError("Account limit exceeds global limit")
+    db.execute("""
+        INSERT INTO model_chat_limits VALUES (1, ?, ?)
+        ON CONFLICT(singleton) DO UPDATE SET
+            account_daily = excluded.account_daily, global_daily = excluded.global_daily
+    """, (data["account"], data["global"]))
+    _bump(db)
+
+
+def _models(db, admin=False):
+    rows = db.execute("""
+        SELECT id, name, provider, protocol, enabled, is_default,
+               routing_role, supports_tools, reasoning_efforts
+        FROM model_catalog
+        WHERE enabled = 1 OR ?
+        ORDER BY name, id
+    """, (int(admin),))
+    return [
+        {"id": row[0], "name": row[1], "provider": row[2], "protocol": row[3],
+         "enabled": bool(row[4]), "is_default": bool(row[5]), "routing_role": row[6],
+         "supports_tools": bool(row[7]), "reasoning_efforts": row[8].split(",") if row[8] else []}
+        for row in rows
+    ]
+
+
 def list_models(db, *, admin=False):
     revision = db.execute(
         "SELECT revision FROM model_catalog_state WHERE singleton = 1"
     ).fetchone()[0]
-    rows = db.execute("""
-        SELECT id, name, provider, protocol, enabled, is_default
-        FROM model_catalog
-        WHERE enabled = 1 OR ?
-        ORDER BY name, id
-    """, (int(admin),)).fetchall()
-    return {
-        "revision": revision,
-        "default_id": next((row[0] for row in rows if row[5]), None),
-        "models": [
-            {"id": row[0], "name": row[1], "provider": row[2],
-             "protocol": row[3], "enabled": bool(row[4])}
-            for row in rows
-        ],
-    }
+    models = _models(db, admin)
+    default = next((model["id"] for model in models if model["is_default"]), None)
+    for model in models:
+        del model["is_default"]
+    catalog = {"revision": revision, "default_id": default, "routing": True, "models": models}
+    if admin:
+        catalog["daily_limits"] = daily_limits(db)
+        catalog["daily_limit_caps"] = DAILY_LIMITS
+    return catalog
+
+
+def select_chat_model(db, model_id, *, work, tools, effort, exclude=None):
+    models = [model for model in _models(db) if model["protocol"] == "openai_chat"]
+    compatible = [
+        model for model in models if model["id"] != exclude
+        and (not tools or model["supports_tools"])
+    ]
+    if model_id != AUTO_MODEL:
+        return next((model for model in compatible if
+                     (model["is_default"] if model_id is None else model["id"] == model_id)), None)
+
+    compatible = [model for model in compatible if model["routing_role"] != "fallback"]
+    if work:
+        roles = ("work", "default", "economy")
+    elif tools:
+        roles = ("economy", "work", "default")
+    else:
+        roles = ("economy", "default", "work")
+    for candidates in (
+        [model for model in compatible if effort in model["reasoning_efforts"]] if effort else compatible,
+        compatible,
+    ):
+        for role in roles:
+            found = next((model for model in candidates if
+                          (model["is_default"] if role == "default" else model["routing_role"] == role)), None)
+            if found:
+                return found
+        if candidates:
+            return candidates[0]
+    return None
+
+
+def fallback_chat_model(db, *, tools, exclude):
+    return next((model for model in _models(db) if model["protocol"] == "openai_chat"
+                 and model["routing_role"] == "fallback" and model["id"] != exclude
+                 and (not tools or model["supports_tools"])), None)

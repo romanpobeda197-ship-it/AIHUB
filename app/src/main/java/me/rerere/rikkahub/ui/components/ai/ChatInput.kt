@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -82,7 +83,10 @@ import me.rerere.ui.toast.ToastType
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
+import me.rerere.rikkahub.data.kaithub.KAIT_HUB_AUTO_MODEL
+import me.rerere.rikkahub.data.kaithub.effectiveReasoningLevel
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.ui.UIMessagePart
@@ -133,7 +137,9 @@ fun ChatInput(
     modifier: Modifier = Modifier,
     completionProviders: List<ChatCompletionProvider> = emptyList(),
     onUpdateChatModel: (Model) -> Unit,
-    onUpdateAssistant: (Assistant) -> Unit,
+    onUpdateReasoning: (ReasoningLevel) -> Unit,
+    allowSharedModelFallback: Boolean,
+    onUpdateSharedModelFallback: (Boolean) -> Unit,
     onMoreClick: () -> Unit,
     onCancelClick: () -> Unit,
     onSendClick: () -> Unit,
@@ -301,18 +307,17 @@ fun ChatInput(
                                 // Model Picker
                                 ModelSelectorButton(
                                     state = modelListState,
-                                    onlyIcon = true,
-                                    modifier = Modifier,
+                                    modifier = Modifier.widthIn(max = 132.dp),
                                 )
 
                                 // Reasoning
-                                if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true) {
+                                if (chatModel != null && ModelAbility.REASONING in chatModel.abilities) {
+                                    val levels = chatModel.reasoningLevels
                                     ReasoningButton(
-                                        reasoningLevel = assistant.reasoningLevel,
-                                        onUpdateReasoningLevel = {
-                                            onUpdateAssistant(assistant.copy(reasoningLevel = it))
-                                        },
-                                        onlyIcon = true,
+                                        reasoningLevel = chatModel.effectiveReasoningLevel(assistant.reasoningLevel),
+                                        onUpdateReasoningLevel = onUpdateReasoning,
+                                        levels = if (levels == null) ReasoningLevel.entries else
+                                            ReasoningLevel.entries.filter { it == ReasoningLevel.AUTO || it in levels },
                                     )
                                 }
                             }
@@ -386,6 +391,24 @@ fun ChatInput(
     ModelListSheet(
         state = modelListState,
         onSelect = onUpdateChatModel,
+        header = {
+            val coreModels = settings.sharedChatProvider?.models.orEmpty()
+            if (chatModel != null && chatModel.modelId != KAIT_HUB_AUTO_MODEL &&
+                coreModels.any { it.id == chatModel.id } && coreModels.any { it.modelId == KAIT_HUB_AUTO_MODEL }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(R.string.kaithub_model_fallback), Modifier.weight(1f))
+                    Switch(
+                        checked = allowSharedModelFallback,
+                        onCheckedChange = onUpdateSharedModelFallback,
+                    )
+                }
+            }
+        },
     )
 }
 

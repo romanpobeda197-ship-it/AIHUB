@@ -48,15 +48,14 @@ import me.rerere.ui.icons.ReasoningLow
 import me.rerere.ui.icons.ReasoningMedium
 import kotlin.math.roundToInt
 
-private val levels = ReasoningLevel.entries
-private val levelCount = levels.size
-private val levelShapes = levels.map { it.shape() }
+private val allLevels = ReasoningLevel.entries
 
 @Composable
 fun ReasoningButton(
     modifier: Modifier = Modifier,
     onlyIcon: Boolean = false,
     reasoningLevel: ReasoningLevel,
+    levels: List<ReasoningLevel> = allLevels,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
     var showPicker by remember { mutableStateOf(false) }
@@ -65,6 +64,7 @@ fun ReasoningButton(
         ReasoningPicker(
             reasoningLevel = reasoningLevel,
             onDismissRequest = { showPicker = false },
+            levels = levels,
             onUpdateReasoningLevel = onUpdateReasoningLevel
         )
     }
@@ -83,9 +83,9 @@ fun ReasoningButton(
                 modifier = Modifier.size(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(reasoningLevel.icon(), null)
+                Icon(reasoningLevel.icon(), stringResource(R.string.reasoning_picker_title))
             }
-            if (!onlyIcon) Text(stringResource(R.string.setting_provider_page_reasoning))
+            if (!onlyIcon) Text(reasoningLevel.label())
         }
     }
 }
@@ -94,10 +94,13 @@ fun ReasoningButton(
 fun ReasoningPicker(
     reasoningLevel: ReasoningLevel,
     onDismissRequest: () -> Unit = {},
+    levels: List<ReasoningLevel> = allLevels,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
+    val levelCount = levels.size
+    val levelShapes = remember(levels) { levels.map { it.shape() } }
     val currentIndex = levels.indexOf(reasoningLevel).coerceAtLeast(0)
-    val sliderState = remember {
+    val sliderState = remember(levels) {
         SliderState(
             value = currentIndex.toFloat(),
             trackRange = 0f..(levelCount - 1).toFloat(),
@@ -204,7 +207,7 @@ private fun ReasoningLevel.shape(): RoundedPolygon = when (this) {
 }
 
 @Composable
-private fun ReasoningLevel.label(): String = when (this) {
+internal fun ReasoningLevel.label(): String = when (this) {
     ReasoningLevel.OFF -> stringResource(R.string.reasoning_off)
     ReasoningLevel.AUTO -> stringResource(R.string.reasoning_auto)
     ReasoningLevel.LOW -> stringResource(R.string.reasoning_light)

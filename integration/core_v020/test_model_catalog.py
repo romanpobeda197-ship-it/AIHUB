@@ -74,7 +74,7 @@ class ModelCatalogTest(unittest.TestCase):
         for who in ("a", "b"):
             empty = self.call(who, "GET", "/api/v1/models")
             self.assertEqual(empty.status_code, 200)
-            self.assertEqual(empty.json(), {"revision": 0, "default_id": None, "models": []})
+            self.assertEqual(empty.json(), {"revision": 0, "default_id": None, "routing": True, "models": []})
         self.assertEqual(self.call(None, "GET", "/api/v1/models").status_code, 401)
         self.assertEqual(self.call("mcp", "GET", "/api/v1/models").status_code, 403)
         self.assertEqual(self.call("a", "GET", "/api/v1/admin/models").status_code, 403)
@@ -189,6 +189,79 @@ class ModelCatalogTest(unittest.TestCase):
         self.assertEqual(body["tools"], payload["tools"])
         self.assertEqual(body["messages"], payload["messages"])
 
+    def configure_routing(self, model_id, role, *, tools=True, efforts=()):
+        route = "/api/v1/admin/control"
+        revision = self.call("admin", "GET", "/api/v1/admin/models").json()["revision"]
+        self.assertEqual(self.call("admin", "POST", route, json={
+            "action": "model_upsert", "id": model_id, "name": model_id,
+            "protocol": "openai_chat", "enabled": True, "expected_revision": revision,
+        }).status_code, 200)
+        fields = {
+            "action": "model_routing", "id": model_id, "routing_role": role,
+            "supports_tools": tools, "reasoning_efforts": list(efforts), "expected_revision": revision + 1,
+        }
+        self.assertEqual(self.call("a", "POST", route, json=fields).status_code, 403)
+        self.assertEqual(self.call("admin", "POST", route, json=fields).status_code, 200)
+
+    def test_auto_routes_by_work_tools_context_and_reasoning(self):
+        self.enable_chat_model()
+        self.configure_routing("cheap", "economy", tools=False, efforts=("low",))
+        self.configure_routing("strong", "work", efforts=("low", "high"))
+        payload = {"model": "kaithub:auto", "messages": [{"role": "user", "content": "hello"}]}
+        forwarded = []
+
+        def provider(request):
+            body = json.loads(request.content)
+            forwarded.append(body)
+            return httpx.Response(200, json={"choices": []})
+
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
+            model_gateway, "_provider_client",
+            side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
+        ):
+            scenarios = (
+                ({}, "cheap", 1024, None),
+                ({"reasoning_effort": "low"}, "cheap", 1024, "low"),
+                ({"kaithub_work": True}, "strong", 2048, None),
+                ({"reasoning_effort": "high"}, "strong", 2048, "high"),
+                ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "strong", 2048, None),
+                ({"messages": [{"role": "user", "content": "я" * 13000}]}, "strong", 2048, None),
+                ({"model": "test-model", "reasoning_effort": "high"}, "test-model", 2048, None),
+            )
+            for options, model, limit, effort in scenarios:
+                with self.subTest(model=model, fields=tuple(options)):
+                    reply = self.call("a", "POST", model_gateway.CHAT_PATH, json=dict(payload, **options))
+                    self.assertEqual(reply.status_code, 200)
+                    body = forwarded[-1]
+                    self.assertEqual((body["model"], body["max_tokens"], body.get("reasoning_effort")),
+                                     (model, limit, effort))
+                    self.assertNotIn("kaithub_work", body)
+
+    def test_manual_backup_requires_opt_in_and_reserves_another_call(self):
+        self.enable_chat_model()
+        self.configure_routing("backup", "fallback")
+        models = []
+
+        def provider(request):
+            model = json.loads(request.content)["model"]
+            models.append(model)
+            if model == "test-model":
+                return httpx.Response(503)
+            return httpx.Response(200, json={"choices": []})
+
+        payload = {"model": "test-model", "messages": [{"role": "user", "content": "hello"}]}
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
+            model_gateway, "_provider_client",
+            side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
+        ):
+            self.assertEqual(self.call("a", "POST", model_gateway.CHAT_PATH, json=payload).status_code, 502)
+            self.assertEqual(models, ["test-model"])
+            allowed = dict(payload, kaithub_fallback=True)
+            self.assertEqual(self.call("a", "POST", model_gateway.CHAT_PATH, json=allowed).status_code, 200)
+        self.assertEqual(models, ["test-model", "test-model", "backup"])
+        with self.connect() as db:
+            self.assertEqual(db.execute("SELECT calls FROM model_chat_daily WHERE user_id = 'a'").fetchone()[0], 3)
+
     def test_failed_provider_call_counts_and_limits_are_per_account_and_shared(self):
         self.enable_chat_model()
         payload = {"messages": [{"role": "user", "content": "hello"}]}
@@ -204,9 +277,10 @@ class ModelCatalogTest(unittest.TestCase):
 
         with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": ""}):
             self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 503)
-        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.multiple(
-            model_gateway, ACCOUNT_DAILY_LIMIT=1, GLOBAL_DAILY_LIMIT=2,
-        ), patch.object(
+        limits = {"action": "model_limits", "account": 1, "global": 2, "expected_revision": 2}
+        self.assertEqual(self.call("a", "POST", "/api/v1/admin/control", json=limits).status_code, 403)
+        self.assertEqual(self.call("admin", "POST", "/api/v1/admin/control", json=limits).status_code, 200)
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
             model_gateway, "_provider_client",
             side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
         ):

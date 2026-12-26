@@ -20,14 +20,14 @@ KEY_FILE = Path(__file__).resolve().parent / ".kaithub-private" / "teamorouter.k
 MAX_BODY = 128 * 1024
 MAX_REPLY = 2 * 1024 * 1024
 MAX_OUTPUT_TOKENS = 2048
-ACCOUNT_DAILY_LIMIT = 20
-GLOBAL_DAILY_LIMIT = 100
+ECONOMY_OUTPUT_TOKENS = 1024
+LONG_CONTEXT_CHARS = 12_000
 RESPONSE_TIMEOUT = 90
 
 HEADERS = {"Cache-Control": "no-store"}
 CHAT_FIELDS = {
     "model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens",
-    "temperature", "top_p", "tools",
+    "temperature", "top_p", "tools", "reasoning_effort", "kaithub_work", "kaithub_fallback",
 }
 
 
@@ -70,8 +70,15 @@ async def _payload(request):
     if not isinstance(data, dict) or set(data) - CHAT_FIELDS:
         raise GatewayError(400, "Unsupported chat options")
     model = data.get("model")
-    if model is not None and (not isinstance(model, str) or not model_catalog.MODEL_ID.fullmatch(model)):
+    if model not in (None, model_catalog.AUTO_MODEL) and (
+            not isinstance(model, str) or not model_catalog.MODEL_ID.fullmatch(model)
+    ):
         raise GatewayError(400, "Invalid model ID")
+    for field in ("kaithub_work", "kaithub_fallback"):
+        if field in data and type(data[field]) is not bool:
+            raise GatewayError(400, "Invalid routing option")
+    if "reasoning_effort" in data and data["reasoning_effort"] not in model_catalog.REASONING_EFFORTS:
+        raise GatewayError(400, "Invalid reasoning effort")
     stream = data.get("stream", False)
     if type(stream) is not bool:
         raise GatewayError(400, "Invalid stream option")
@@ -140,17 +147,14 @@ def _check_message(message):
     raise GatewayError(400, "Shared chat supports text messages and function tools")
 
 
-def _reserve(connect, token, model):
+def _reserve(connect, token, model, *, work, tools, effort, fallback=False, exclude=None):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         user = tool_registry.require_account(db, token)
         if user["scope"] != "account":
             raise GatewayError(403, "Account session required")
-        found = db.execute("""
-            SELECT id FROM model_catalog
-            WHERE provider = 'teamorouter' AND protocol = 'openai_chat' AND enabled = 1
-              AND ((? IS NULL AND is_default = 1) OR id = ?)
-        """, (model, model)).fetchone()
+        found = (model_catalog.fallback_chat_model(db, tools=tools, exclude=exclude) if fallback
+                 else model_catalog.select_chat_model(db, model, work=work, tools=tools, effort=effort))
         if found is None:
             raise GatewayError(404, "Shared chat model unavailable")
         day = int(time.time()) // 86400
@@ -161,13 +165,14 @@ def _reserve(connect, token, model):
                    COALESCE(SUM(calls), 0)
             FROM model_chat_daily WHERE day = ?
         """, (user["user_id"], day)).fetchone()
-        if used >= ACCOUNT_DAILY_LIMIT or total >= GLOBAL_DAILY_LIMIT:
+        limits = model_catalog.daily_limits(db)
+        if used >= limits["account"] or total >= limits["global"]:
             raise GatewayError(429, "Daily shared chat limit reached")
         db.execute("""
             INSERT INTO model_chat_daily(day, user_id, calls) VALUES (?, ?, 1)
             ON CONFLICT(day, user_id) DO UPDATE SET calls = calls + 1
         """, (day, user["user_id"]))
-    return found[0]
+    return found
 
 
 def _provider_client():
@@ -237,33 +242,32 @@ def install_routes(mcp, connect, get_token):
             if not key:
                 raise GatewayError(503, "Shared chat is not configured")
             payload = await _payload(request)
-            payload["model"] = _reserve(connect, token, payload.get("model"))
+            model_id = payload.get("model")
+            tools = bool(payload.get("tools"))
+            effort = payload.pop("reasoning_effort", None)
+            fallback_allowed = payload.pop("kaithub_fallback", False)
+            work = (payload.pop("kaithub_work", False)
+                    or effort in ("high", "xhigh", "max")
+                    or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
 
-            client = _provider_client()
-            handed_off = False
-            upstream = None
+            model = _reserve(connect, token, model_id, work=work, tools=tools, effort=effort)
+            deadline = time.monotonic() + RESPONSE_TIMEOUT
             try:
-                deadline = time.monotonic() + RESPONSE_TIMEOUT
-                outbound = client.build_request("POST", UPSTREAM_URL, json=payload, headers={
-                    "Authorization": f"Bearer {key}",
-                    "Accept": "text/event-stream" if payload.get("stream") else "application/json",
-                })
-                upstream = await asyncio.wait_for(client.send(outbound, stream=True), RESPONSE_TIMEOUT)
-                _validate_reply(upstream, payload.get("stream"))
-                remaining = max(0, deadline - time.monotonic())
-                if payload.get("stream"):
-                    stream = _ChatStream(upstream, client, remaining)
-                    handed_off = True
-                    return stream
-                body = await asyncio.wait_for(_read_body(upstream), remaining)
-                return Response(body, media_type="application/json", headers=HEADERS)
-            finally:
-                if not handed_off:
-                    try:
-                        if upstream is not None:
-                            await upstream.aclose()
-                    finally:
-                        await client.aclose()
+                return await _send(
+                    payload, key, model, effort, model_id == model_catalog.AUTO_MODEL and not work, deadline,
+                )
+            except GatewayError as error:
+                # A rejected request can be retried before any reply is delivered.
+                if not fallback_allowed or error.status not in (429, 502):
+                    raise
+                try:
+                    fallback = _reserve(connect, token, model_id, work=work, tools=tools, effort=effort,
+                                        fallback=True, exclude=model["id"])
+                except GatewayError as unavailable:
+                    if unavailable.status == 404:
+                        raise error from None
+                    raise
+                return await _send(payload, key, fallback, effort, False, deadline)
         except GatewayError as error:
             return _error(error.status, str(error))
         except PermissionError:
@@ -272,6 +276,39 @@ def install_routes(mcp, connect, get_token):
             return _error(504, "Provider timed out")
         except (httpx.HTTPError, ValueError, RecursionError):
             return _error(502, "Provider is unavailable")
+
+
+async def _send(payload, key, model, effort, economy, deadline):
+    body = dict(payload, model=model["id"])
+    if effort in model["reasoning_efforts"]:
+        body["reasoning_effort"] = effort
+    if economy and model["routing_role"] == "economy":
+        body["max_tokens"] = min(body["max_tokens"], ECONOMY_OUTPUT_TOKENS)
+    client = _provider_client()
+    handed_off = False
+    upstream = None
+    try:
+        outbound = client.build_request("POST", UPSTREAM_URL, json=body, headers={
+            "Authorization": f"Bearer {key}",
+            "Accept": "text/event-stream" if body.get("stream") else "application/json",
+        })
+        upstream = await asyncio.wait_for(
+            client.send(outbound, stream=True), max(0, deadline - time.monotonic()),
+        )
+        _validate_reply(upstream, body.get("stream"))
+        remaining = max(0, deadline - time.monotonic())
+        if body.get("stream"):
+            handed_off = True
+            return _ChatStream(upstream, client, remaining)
+        reply = await asyncio.wait_for(_read_body(upstream), remaining)
+        return Response(reply, media_type="application/json", headers=HEADERS)
+    finally:
+        if not handed_off:
+            try:
+                if upstream is not None:
+                    await upstream.aclose()
+            finally:
+                await client.aclose()
 
 
 async def _read_body(upstream):

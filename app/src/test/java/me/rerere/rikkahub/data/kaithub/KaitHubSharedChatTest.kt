@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.kaithub
 
 import kotlinx.coroutines.test.runTest
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.ai.resolveConversationMetaModel
@@ -8,6 +9,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.getChatModelOf
+import me.rerere.rikkahub.data.model.withModelSelection
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -61,6 +63,33 @@ class KaitHubSharedChatTest {
         val pinned = chat.copy(config = ConversationConfig(chatModelId = coreModel.id))
         assertEquals(coreModel, connected.copy(chatModelId = local.id).getChatModelOf(pinned))
         assertEquals(local, empty.copy(chatModelId = local.id).getChatModelOf(pinned))
+    }
+
+    @Test
+    fun `auto is the default and manual Core selection survives catalog changes without substitution`() {
+        val catalog = KaitHubModelCatalog("shared", listOf(
+            KaitHubCatalogModel(
+                "shared", "Shared", "teamorouter", "openai_chat", enabled = true,
+                reasoningEfforts = listOf("low"),
+            ),
+        ), routing = true)
+        val provider = requireNotNull(catalog.chatProvider())
+        val auto = provider.models.first()
+        val manual = provider.models.last()
+        val settings = Settings(
+            sharedChatProvider = provider,
+            sharedChatDefaultId = auto.id,
+            sharedChatFastId = manual.id,
+        )
+        val chat = Conversation.ofId(Uuid.random())
+        val pinned = chat.withModelSelection(manual, settings)
+        assertEquals(KAIT_HUB_AUTO_MODEL, settings.getChatModelOf(chat)?.modelId)
+        assertEquals(manual, settings.getChatModelOf(pinned))
+        assertEquals(manual, settings.resolveConversationMetaModel(chat))
+        assertEquals(ReasoningLevel.LOW, manual.effectiveReasoningLevel(ReasoningLevel.LOW))
+        assertEquals(ReasoningLevel.AUTO, manual.effectiveReasoningLevel(ReasoningLevel.HIGH))
+        assertNull(settings.copy(sharedChatProvider = provider.copy(models = listOf(auto))).getChatModelOf(pinned))
+        assertEquals(auto, settings.getChatModelOf(pinned.withModelSelection(auto, settings)))
     }
 
     @Test

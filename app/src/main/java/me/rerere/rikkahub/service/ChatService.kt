@@ -63,6 +63,9 @@ import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.bindConfig
+import me.rerere.rikkahub.data.model.withModelSelection
+import me.rerere.rikkahub.data.kaithub.KAIT_HUB_AUTO_MODEL
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.rikkahub.data.model.cancelInterruptedTools
 import me.rerere.rikkahub.data.model.deleteMessage
 import me.rerere.rikkahub.data.model.editMessage
@@ -1055,20 +1058,26 @@ class ChatService(
     private fun launchAutoCompressIfNeeded(session: ConversationSession): Job? {
         synchronized(session) {
             val settings = settingsStore.settingsFlow.value
-            if (!settings.enableAutoCompress || !session.isInitialized) return null
+            if (!session.isInitialized) return null
             if (!session.canStartNextTurn || session.inbox.state.value.paused) return null
             val conversation = session.state.value
             val reply = conversation.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT } ?: return null
             if (reply.id == session.autoCompressedReplyId) return null
             // 已经压缩过的话检查点在回复之后，这里取到的是 null
             val model = settings.getChatModelOf(conversation) ?: return null
-            if (!reachesAutoCompressThreshold(model, conversation.lastContextTokens())) return null
+            val auto = model.modelId == KAIT_HUB_AUTO_MODEL &&
+                settings.sharedChatProvider?.models?.any { it.id == model.id } == true
+            val recent = if (auto) 6 else 0
+            val lastCheckpoint = conversation.messageNodes.indexOfLast { it.currentMessage.isContextCheckpoint }
+            val longHistory = auto && conversation.messageNodes.size - lastCheckpoint - 1 >= 80
+            if (!longHistory && !reachesAutoCompressThreshold(model, conversation.lastContextTokens())) return null
+            if (conversation.messageNodes.size - recent <= lastCheckpoint + 1) return null
 
             session.autoCompressedReplyId = reply.id
             return launchCompressionJob(
                 session = session,
                 additionalPrompt = "",
-                keepRecentMessages = 0,
+                keepRecentMessages = recent,
                 // 建议是这一轮刚生成的，自动压缩不清掉
                 clearSuggestions = false,
             ) { result ->
@@ -1118,8 +1127,12 @@ class ChatService(
 
     private fun reachesAutoCompressThreshold(model: Model, contextTokens: Int?): Boolean {
         val settings = settingsStore.settingsFlow.value
-        if (!settings.enableAutoCompress || contextTokens == null || model.contextLength <= 0) return false
-        return contextTokens >= model.contextLength * settings.autoCompressThreshold
+        val auto = model.modelId == KAIT_HUB_AUTO_MODEL &&
+            settings.sharedChatProvider?.models?.any { it.id == model.id } == true
+        if ((!auto && !settings.enableAutoCompress) || contextTokens == null || model.contextLength <= 0) return false
+        val threshold = if (auto) minOf(settings.autoCompressThreshold.toDouble(), 0.6)
+            else settings.autoCompressThreshold.toDouble()
+        return contextTokens >= model.contextLength * threshold
     }
 
     /**
@@ -1217,6 +1230,37 @@ class ChatService(
     }
 
     // ---- 聊天页配置 ----
+
+    suspend fun updateChatModel(conversationId: Uuid, model: Model) {
+        updateChatConfiguration(conversationId) { conversation, settings ->
+            conversation.withModelSelection(model, settings)
+        }
+    }
+
+    suspend fun updateChatReasoning(conversationId: Uuid, level: ReasoningLevel) {
+        updateChatConfiguration(conversationId) { conversation, _ ->
+            conversation.copy(config = conversation.config?.copy(reasoningLevel = level))
+        }
+    }
+
+    suspend fun updateChatModelFallback(conversationId: Uuid, enabled: Boolean) {
+        updateChatConfiguration(conversationId) { conversation, _ ->
+            conversation.copy(config = conversation.config?.copy(allowSharedModelFallback = enabled))
+        }
+    }
+
+    private suspend fun updateChatConfiguration(
+        conversationId: Uuid,
+        update: (Conversation, Settings) -> Conversation,
+    ) {
+        withLoadedSession(conversationId) { session ->
+            val settings = settingsStore.awaitLoaded()
+            session.updateMetadata(
+                transform = { update(it.bindConfig(settings), settings) },
+                persist = conversationRepo::updateConversationConfig,
+            )
+        }
+    }
 
     suspend fun updateChatWorkMode(conversationId: Uuid, enabled: Boolean) {
         withLoadedSession(conversationId) { session ->
