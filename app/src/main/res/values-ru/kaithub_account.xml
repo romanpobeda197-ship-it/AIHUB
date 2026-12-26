@@ -26,4 +26,9 @@
   <string name="kaithub_account_core_memory_hint">Личные заметки Core доступны после входа. Ручная запись требует подтверждения.</string>
   <string name="kaithub_core_auto_memory_legacy">Включено для отдельных ассистентов. Выключи и включи снова, чтобы применить ко всем чатам через Core на этом устройстве.</string>
   <string name="kaithub_core_auto_memory_error">Не удалось изменить настройку памяти Core.</string>
+  <string name="kaithub_history_title">История чатов</string>
+  <string name="kaithub_history_syncing">Синхронизация с KaitHUB</string>
+  <string name="kaithub_history_current">Текст переписок сохранён в аккаунте</string>
+  <string name="kaithub_history_pending">Часть изменений пока только на этом устройстве</string>
+  <string name="kaithub_history_offline">Синхронизация истории недоступна</string>
 </resources>

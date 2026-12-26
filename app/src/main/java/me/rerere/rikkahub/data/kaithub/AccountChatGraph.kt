@@ -55,6 +55,19 @@ internal class AccountChatGraph(
     private val koin = application.koin
     private val scope = koin.get<AppScope>()
 
+    private val historyJob = session?.let { activeSession ->
+        scope.launch(Dispatchers.IO) {
+            val sync = KaitHubHistorySync(store, api, activeSession, koin.get<ChatService>())
+            try {
+                ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    sync.run()
+                }
+            } finally {
+                api.clearHistoryStatus(store.userId)
+            }
+        }
+    }
+
     init {
         koin.getOrNull<KaitHubSharedChat>()?.let { sharedChat ->
             scope.launch {
@@ -86,6 +99,7 @@ internal class AccountChatGraph(
     }
 
     suspend fun shutdown() {
+        historyJob?.cancelAndJoin()
         // Stop network calls that can hold a chat job open during cancellation.
         val client = koin.get<OkHttpClient>()
         client.dispatcher.cancelAll()

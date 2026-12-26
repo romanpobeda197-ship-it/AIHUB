@@ -21,6 +21,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.uuid.Uuid
 
 private val telegramAvatarHost = Regex("(?:cdn[0-9]+\\.)?telesco\\.pe")
 
@@ -117,6 +118,16 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
     private val core = KAIT_HUB_CORE_ORIGIN.toHttpUrl()
     private val mutableCatalogRevision = MutableStateFlow(0L)
     internal val catalogUpdates = mutableCatalogRevision.asStateFlow()
+    private val mutableHistoryStatus = MutableStateFlow<KaitHubHistoryStatus?>(null)
+    internal val historyStatus = mutableHistoryStatus.asStateFlow()
+
+    internal fun reportHistory(userId: String, phase: KaitHubHistoryPhase) {
+        mutableHistoryStatus.value = KaitHubHistoryStatus(userId, phase)
+    }
+
+    internal fun clearHistoryStatus(userId: String) {
+        mutableHistoryStatus.update { it?.takeUnless { status -> status.userId == userId } }
+    }
 
     internal suspend fun startTelegramLogin(): TelegramLoginAttempt = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -182,6 +193,69 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw KaitHubHttpException(response.code)
             decode<KaitHubModelCatalog>(response)
+        }
+    }
+
+    internal suspend fun historyPage(session: KaitHubSession, after: Long): KaitHubHistoryPage {
+        val request = historyRequest(session, queryAfter = after).build()
+        return historyCall<KaitHubHistoryPage>(request).also { page ->
+            val versions = page.chats.map { it.revision }
+            if (page.chats.size > 100 || versions.any { it <= after } ||
+                versions.zipWithNext().any { (left, right) -> left >= right } ||
+                page.cursor != (versions.lastOrNull() ?: after) || (page.hasMore && versions.isEmpty())
+            ) {
+                throw IOException("Invalid history cursor")
+            }
+        }
+    }
+
+    internal suspend fun historyRecord(session: KaitHubSession, id: Uuid): KaitHubHistoryRecord {
+        val request = historyRequest(session, id).build()
+        return historyCall<KaitHubHistoryRecord>(request).also { record ->
+            if (record.id != id || record.revision <= 0 ||
+                record.conversation?.let { it.id != id || !it.isPortable() } == true
+            ) {
+                throw IOException("Invalid history record")
+            }
+        }
+    }
+
+    internal suspend fun writeHistory(
+        session: KaitHubSession,
+        id: Uuid,
+        data: KaitHubHistoryWrite,
+    ): KaitHubHistoryReceipt {
+        val content = historyJson.encodeToString(KaitHubHistoryWrite.serializer(), data).encodeToByteArray()
+        if (content.size.toLong() > HISTORY_MAX_BODY_BYTES) throw KaitHubHttpException(413)
+        val request = historyRequest(session, id)
+            .put(content.toRequestBody("application/json".toMediaType()))
+            .build()
+        return historyCall<KaitHubHistoryReceipt>(request).also { receipt ->
+            if (receipt.id != id || receipt.revision <= 0 || receipt.revision < data.expectedRevision) {
+                throw IOException("Invalid history write receipt")
+            }
+        }
+    }
+
+    private fun historyRequest(
+        session: KaitHubSession,
+        id: Uuid? = null,
+        queryAfter: Long? = null,
+    ): Request.Builder {
+        require(session.server == core) { "Unexpected KaitHUB server" }
+        val url = core.newBuilder().addPathSegments("api/v1/chats").apply {
+            if (id != null) addPathSegment(id.toString())
+            if (queryAfter != null) addQueryParameter("after", queryAfter.toString())
+        }.build()
+        return Request.Builder().url(url)
+            .header("Authorization", "Bearer ${session.token}")
+            .header("Accept", "application/json")
+    }
+
+    private suspend inline fun <reified T> historyCall(request: Request): T = withContext(Dispatchers.IO) {
+        client.newCall(request).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            decode<T>(response, HISTORY_MAX_BODY_BYTES + 4096L)
         }
     }
 
@@ -255,9 +329,9 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         }
     }
 
-    private inline fun <reified T> decode(response: Response): T {
+    private inline fun <reified T> decode(response: Response, maxBytes: Long = 64 * 1024L): T {
         val source = response.body?.source() ?: throw IOException("Missing KaitHUB response")
-        if (source.request(64 * 1024L + 1)) throw IOException("KaitHUB response too large")
+        if (source.request(maxBytes + 1)) throw IOException("KaitHUB response too large")
         return try {
             json.decodeFromString<T>(source.readUtf8())
         } catch (_: IllegalArgumentException) {

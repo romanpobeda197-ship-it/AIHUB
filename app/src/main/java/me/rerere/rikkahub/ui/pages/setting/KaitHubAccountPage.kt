@@ -32,6 +32,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.LocalKaitHubAccountChat
 import me.rerere.rikkahub.data.datastore.CORE_AUTO_MEMORY_ACCOUNT_KEY
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_TELEGRAM_RETURN_SCHEME
+import me.rerere.rikkahub.data.kaithub.KaitHubHistoryPhase
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
@@ -46,6 +47,7 @@ import org.koin.androidx.compose.koinViewModel
 internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val historyStatus by vm.historyStatus.collectAsStateWithLifecycle()
     val accountProfile = profile
     val inAccountGraph = LocalKaitHubAccountChat.current
     val settings = LocalSettings.current
@@ -139,6 +141,17 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                                 supportingContent = { Text(stringResource(R.string.kaithub_account_core_memory_hint)) },
                             )
                             if (inAccountGraph) {
+                                val phase = historyStatus?.takeIf { it.userId == accountProfile.account.userId }?.phase
+                                val detail = when (phase) {
+                                    null, KaitHubHistoryPhase.SYNCING -> R.string.kaithub_history_syncing
+                                    KaitHubHistoryPhase.CURRENT -> R.string.kaithub_history_current
+                                    KaitHubHistoryPhase.PENDING -> R.string.kaithub_history_pending
+                                    KaitHubHistoryPhase.OFFLINE -> R.string.kaithub_history_offline
+                                }
+                                item(
+                                    headlineContent = { Text(stringResource(R.string.kaithub_history_title)) },
+                                    supportingContent = { Text(stringResource(detail)) },
+                                )
                                 switchItem(
                                     checked = autoMemory.isNotEmpty(),
                                     enabled = !settings.init,

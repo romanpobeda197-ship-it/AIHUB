@@ -335,6 +335,13 @@ class ChatService(
     fun isConversationPersisted(conversationId: Uuid): Boolean =
         sessionManager.snapshot().firstOrNull { it.id == conversationId }?.existsInDatabase ?: true
 
+    internal suspend fun applyHistoryWhenUnloaded(
+        conversationId: Uuid,
+        update: suspend () -> Boolean,
+    ): Boolean = sessionManager.withSession(conversationId) { session ->
+        session.whileUninitialized(update)
+    }
+
     suspend fun initializeConversation(conversationId: Uuid) {
         withLoadedSession(conversationId) { session ->
             settingsStore.selectAssistant(session.state.value.assistantId)

@@ -26,4 +26,9 @@
   <string name="kaithub_account_core_memory_hint">Private Core notes are available after sign-in. Manual saves require confirmation.</string>
   <string name="kaithub_core_auto_memory_legacy">Enabled for individual assistants. Turn off and back on to enable it for all Core chats on this device.</string>
   <string name="kaithub_core_auto_memory_error">Could not save your Core memory setting.</string>
+  <string name="kaithub_history_title">Chat history</string>
+  <string name="kaithub_history_syncing">Syncing with KaitHUB</string>
+  <string name="kaithub_history_current">Text history saved to your account</string>
+  <string name="kaithub_history_pending">Some changes are still on this device</string>
+  <string name="kaithub_history_offline">History sync is unavailable</string>
 </resources>

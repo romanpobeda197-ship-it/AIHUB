@@ -167,6 +167,12 @@ class ConversationSession(
         }
     }
 
+    /** Keeps remote changes out of a session with live or unsaved state. */
+    internal suspend fun whileUninitialized(block: suspend () -> Boolean): Boolean =
+        initializationMutex.withLock {
+            if (isInitialized) false else block()
+        }
+
     /**
      * 整条替换会话（删除、撤销删除）：先停止并等待所有任务，在锁内改写数据库，再把内存换成与之一致的状态。
      * 页面和 SSE 仍然持有同一个会话对象，直接看到新状态，引用计数也不受影响。

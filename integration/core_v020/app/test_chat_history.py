@@ -80,10 +80,11 @@ class ChatHistoryTest(unittest.TestCase):
         self.assertEqual(self.put(chat_id, conversation, created).status_code, 409)
         deleted = self.put(chat_id, None, updated).json()["revision"]
         self.assertEqual(self.put(chat_id, None, updated).json()["revision"], deleted)
-        self.assertEqual(self.put(chat_id, conversation, deleted).status_code, 409)
+        self.assertEqual(self.put(chat_id, conversation, updated).status_code, 409)
         delta = self.request("GET", f"?after={updated}", self.first).json()
         self.assertEqual(delta["chats"], [{"id": chat_id, "revision": deleted, "deleted": True}])
         self.assertEqual(delta["cursor"], deleted)
+        self.assertGreater(self.put(chat_id, conversation, deleted).json()["revision"], deleted)
 
     def test_invalid_and_oversize_payload(self):
         chat_id = str(uuid4())

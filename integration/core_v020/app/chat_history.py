@@ -159,9 +159,7 @@ def install_routes(mcp, connect, get_token):
                 old_revision, old_conversation = previous or (0, None)
                 if previous is not None and conversation == old_conversation:
                     return response({"id": chat_id, "revision": old_revision})
-                if expected != old_revision or (
-                    previous is not None and old_conversation is None
-                ):
+                if expected != old_revision:
                     return response({"error": "Revision conflict", "revision": old_revision}, 409)
                 if conversation is None and previous is None:
                     return response({"error": "Chat not found"}, 404)

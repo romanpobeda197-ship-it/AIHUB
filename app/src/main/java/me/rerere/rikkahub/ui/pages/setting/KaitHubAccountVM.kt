@@ -46,6 +46,7 @@ internal class KaitHubAccountVM(
     private val mutableState = MutableStateFlow(UiState())
     val state = mutableState.asStateFlow()
     val profile = sessions.profile
+    internal val historyStatus = api.historyStatus
     private val browser = Channel<HttpUrl>(Channel.CONFLATED)
     val browserRequests = browser.receiveAsFlow()
     private var operation: Job? = null
