@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.withCoreAutoMemory
 import me.rerere.rikkahub.data.kaithub.KaitHubAccountApi
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
 import me.rerere.rikkahub.data.kaithub.KaitHubLocalSessionException
@@ -31,6 +33,7 @@ import java.net.UnknownHostException
 internal class KaitHubAccountVM(
     private val api: KaitHubAccountApi,
     private val sessions: KaitHubSessionRepository,
+    private val settingsStore: SettingsStore,
 ) : ViewModel() {
     data class UiState(
         val busy: Boolean = false,
@@ -92,6 +95,11 @@ internal class KaitHubAccountVM(
     fun signOutLocally() = runOperation(R.string.kaithub_account_error_logout) {
         sessions.clearLocalSession()
         mutableState.update { it.copy(restored = true) }
+    }
+
+    fun setCoreAutoMemory(userId: String, enabled: Boolean) = runOperation(R.string.kaithub_core_auto_memory_error) {
+        if (sessions.sessionFor(userId) == null) throw KaitHubHttpException(401)
+        settingsStore.update { it.withCoreAutoMemory(enabled, System.currentTimeMillis()) }
     }
 
     suspend fun adminModelCatalog(userId: String) =

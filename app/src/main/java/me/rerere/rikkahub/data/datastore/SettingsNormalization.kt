@@ -90,7 +90,8 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
             ?: asrProviders.firstOrNull()?.id,
         coreAutoMemorySince = settings.coreAutoMemorySince.filter { (id, since) ->
-            since > 0 && settings.assistants.any { it.enableMemory && it.id.toString() == id }
+            since > 0 && (id == CORE_AUTO_MEMORY_ACCOUNT_KEY ||
+                settings.assistants.any { it.enableMemory && it.id.toString() == id })
         },
         favoriteModels = settings.favoriteModels.filter { it in validModelIds }.distinct(),
         modeInjections = settings.modeInjections.distinctBy { it.id },

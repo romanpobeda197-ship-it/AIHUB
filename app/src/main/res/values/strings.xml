@@ -1612,7 +1612,7 @@
   <string name="chat_input_edit_reasoning">Edit reasoning</string>
   <string name="chat_input_reasoning_placeholder">Reasoning content</string>
   <string name="kaithub_core_auto_memory">Remember automatically in Core</string>
-  <string name="kaithub_core_auto_memory_hint">After a pause, save selected facts from your new messages in Core chats to your account’s server memory.</string>
+  <string name="kaithub_core_auto_memory_hint">Save selected facts from new messages in Core chats on this device to your account’s memory.</string>
   <string name="assistant_page_memory_auto_dream">Auto dream</string>
   <string name="assistant_page_memory_auto_dream_desc">Turn chats into memories in the background once they pause. When off, this only happens when you tap Dream now</string>
   <string name="chat_message_usage_title">Usage</string>

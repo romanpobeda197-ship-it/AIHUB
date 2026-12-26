@@ -92,7 +92,6 @@ fun AssistantMemoryPage(id: String) {
         }
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val consolidation by vm.memoryConsolidation.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
@@ -156,9 +155,6 @@ fun AssistantMemoryPage(id: String) {
                     MemoryTab.SETTINGS -> MemorySettingsTab(
                         assistant = assistant,
                         onUpdateAssistant = { vm.update(it) },
-                        hasCoreModels = settings.sharedChatProvider != null,
-                        coreAutoMemory = assistant.id.toString() in settings.coreAutoMemorySince,
-                        onCoreAutoMemoryChange = vm::setCoreAutoMemory,
                     )
                 }
             }
@@ -170,9 +166,6 @@ fun AssistantMemoryPage(id: String) {
 private fun MemorySettingsTab(
     assistant: Assistant,
     onUpdateAssistant: (Assistant) -> Unit,
-    hasCoreModels: Boolean,
-    coreAutoMemory: Boolean,
-    onCoreAutoMemoryChange: (Boolean) -> Unit,
 ) {
     var showTimeReminderIntervalDialog by remember(assistant.id) { mutableStateOf(false) }
     var timeReminderIntervalInput by remember(assistant.id) { mutableStateOf("") }
@@ -260,15 +253,6 @@ private fun MemorySettingsTab(
                 supportingContent = { Text(stringResource(R.string.assistant_page_memory_auto_dream_desc)) },
                 headlineContent = { Text(stringResource(R.string.assistant_page_memory_auto_dream)) },
             )
-            if (hasCoreModels || coreAutoMemory) {
-                switchItem(
-                    checked = coreAutoMemory,
-                    enabled = assistant.enableMemory,
-                    onCheckedChange = onCoreAutoMemoryChange,
-                    headlineContent = { Text(stringResource(R.string.kaithub_core_auto_memory)) },
-                    supportingContent = { Text(stringResource(R.string.kaithub_core_auto_memory_hint)) },
-                )
-            }
             switchItem(
                 checked = assistant.enableRecentChatsReference,
                 onCheckedChange = {

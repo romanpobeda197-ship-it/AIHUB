@@ -23,5 +23,7 @@
   <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
   <string name="kaithub_account_sign_in">Sign in to KaitHUB</string>
   <string name="kaithub_account_core_memory">KaitHUB Core memory</string>
-  <string name="kaithub_account_core_memory_hint">Enable memory in assistant settings to use your private Core notes. Saves require confirmation.</string>
+  <string name="kaithub_account_core_memory_hint">Private Core notes are available after sign-in. Manual saves require confirmation.</string>
+  <string name="kaithub_core_auto_memory_legacy">Enabled for individual assistants. Turn off and back on to enable it for all Core chats on this device.</string>
+  <string name="kaithub_core_auto_memory_error">Could not save your Core memory setting.</string>
 </resources>

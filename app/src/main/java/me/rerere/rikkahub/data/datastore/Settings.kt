@@ -96,6 +96,17 @@ data class Settings(
     }
 }
 
+internal const val CORE_AUTO_MEMORY_ACCOUNT_KEY = "account"
+
+internal fun Settings.coreAutoMemoryConsent(assistant: Assistant): Long? =
+    coreAutoMemorySince[CORE_AUTO_MEMORY_ACCOUNT_KEY]
+        ?: coreAutoMemorySince[assistant.id.toString()]?.takeIf { assistant.enableMemory }
+
+internal fun Settings.withCoreAutoMemory(enabled: Boolean, now: Long): Settings {
+    val consent = coreAutoMemorySince[CORE_AUTO_MEMORY_ACCOUNT_KEY] ?: now
+    return copy(coreAutoMemorySince = if (enabled) mapOf(CORE_AUTO_MEMORY_ACCOUNT_KEY to consent) else emptyMap())
+}
+
 @Serializable
 data class NetworkSetting(
     val userAgent: String = "",

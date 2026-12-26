@@ -1607,7 +1607,7 @@
   <string name="chat_page_compress_handle_pending_tools">Перед сжатием обработайте ожидающие вызовы инструментов</string>
   <string name="chat_page_compress_tool_call_response">Модель попыталась вызвать инструмент вместо создания сводки. Пожалуйста, попробуйте ещё раз.</string>
   <string name="kaithub_core_auto_memory">Запоминать автоматически в Core</string>
-  <string name="kaithub_core_auto_memory_hint">После паузы сохранять важные факты из новых сообщений в чатах через Core в серверную память аккаунта.</string>
+  <string name="kaithub_core_auto_memory_hint">Сохранять в серверную память важные факты из новых сообщений в чатах через Core на этом устройстве.</string>
   <string name="assistant_page_memory_auto_dream">Автосновидение</string>
   <string name="assistant_page_memory_auto_dream_desc">Превращать чаты в воспоминания в фоновом режиме после паузы. Если выключено, это происходит только при нажатии «Запустить сновидение сейчас».</string>
   <string name="chat_message_usage_title">Использование</string>

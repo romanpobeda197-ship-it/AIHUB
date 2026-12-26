@@ -23,5 +23,7 @@
   <string name="kaithub_account_error_http">%1$s (HTTP %2$d)</string>
   <string name="kaithub_account_sign_in">Войти в KaitHUB</string>
   <string name="kaithub_account_core_memory">Память KaitHUB Core</string>
-  <string name="kaithub_account_core_memory_hint">Включи память в настройках ассистента, чтобы работать с личными заметками Core. Запись требует подтверждения.</string>
+  <string name="kaithub_account_core_memory_hint">Личные заметки Core доступны после входа. Ручная запись требует подтверждения.</string>
+  <string name="kaithub_core_auto_memory_legacy">Включено для отдельных ассистентов. Выключи и включи снова, чтобы применить ко всем чатам через Core на этом устройстве.</string>
+  <string name="kaithub_core_auto_memory_error">Не удалось изменить настройку памяти Core.</string>
 </resources>

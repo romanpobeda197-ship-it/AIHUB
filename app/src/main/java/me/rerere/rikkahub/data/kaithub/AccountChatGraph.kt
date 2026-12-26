@@ -59,7 +59,13 @@ internal class AccountChatGraph(
         koin.getOrNull<KaitHubSharedChat>()?.let { sharedChat ->
             scope.launch {
                 ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    api.catalogUpdates.collect { sharedChat.refresh(store.settingsStore) }
+                    api.catalogUpdates.collect {
+                        sharedChat.refresh(store.settingsStore)
+                        val settings = store.settingsStore.settingsFlow.value
+                        if (settings.sharedChatProvider != null && settings.coreAutoMemorySince.isNotEmpty()) {
+                            koin.get<MemoryConsolidationScheduler>().resumePending()
+                        }
+                    }
                 }
             }
         }

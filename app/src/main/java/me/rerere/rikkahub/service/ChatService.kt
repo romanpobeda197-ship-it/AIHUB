@@ -843,7 +843,9 @@ class ChatService(
             if (reason !is AgentFinishReason.AwaitingApproval) {
                 sessionManager.launchWithSession(conversationId) { generateTitle(conversationId) }
                 sessionManager.launchWithSession(conversationId) { generateSuggestion(conversationId) }
-                if (turn.assistant.enableMemory) memoryConsolidationScheduler.onTurnFinished(session.state.value)
+                if (turn.assistant.enableMemory || settingsStore.settingsFlow.value.coreAutoMemorySince.isNotEmpty()) {
+                    memoryConsolidationScheduler.onTurnFinished(session.state.value)
+                }
             }
             return TurnResult.Finished(reason)
         } catch (e: CancellationException) {
