@@ -1,12 +1,22 @@
 package me.rerere.rikkahub.data.datastore
 
+import me.rerere.search.SearchServiceOptions
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
 
 // 补齐缺失的内置提供商/助手/TTS，内置提供商和推荐提供商的描述信息始终以代码里的为准
 internal fun Settings.withBuiltInDefaults(): Settings {
-    var providers = this.providers.ifEmpty { DEFAULT_PROVIDERS }.toMutableList()
+    var providers = this.providers.mapNotNull { provider ->
+        val preset = retiredProviderPresets[provider.id] ?: return@mapNotNull provider
+        val existing = provider.copyProvider(
+            builtIn = false,
+            description = preset.description,
+            shortDescription = preset.shortDescription,
+        )
+        existing.takeUnless { it == preset.copyProvider(builtIn = false) }
+    }.toMutableList()
     DEFAULT_PROVIDERS.forEach { defaultProvider ->
         if (providers.none { it.id == defaultProvider.id }) {
             providers.add(defaultProvider.copyProvider())
@@ -14,18 +24,11 @@ internal fun Settings.withBuiltInDefaults(): Settings {
     }
     providers = providers.map { provider ->
         val defaultProvider = DEFAULT_PROVIDERS.find { it.id == provider.id }
-        val recommendedProvider = RECOMMENDED_PROVIDERS.find { it.id == provider.id }
         when {
             defaultProvider != null -> provider.copyProvider(
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
                 shortDescription = defaultProvider.shortDescription,
-            )
-
-            // 描述不落盘，从推荐列表添加的提供商读盘后按 id 补回
-            recommendedProvider != null -> provider.copyProvider(
-                description = recommendedProvider.description,
-                shortDescription = recommendedProvider.shortDescription,
             )
 
             else -> provider
@@ -55,6 +58,8 @@ internal fun Settings.withoutInvalidReferences(): Settings {
     val validQuickMessageIds = settings.quickMessages.map { it.id }.toSet()
     val validModelIds by lazy { settings.providers.flatMap { it.models }.mapTo(HashSet()) { it.id } }
     val asrProviders = settings.asrProviders.distinctBy { it.id }
+    val activeSearch = settings.searchServices.getOrNull(settings.searchServiceSelected)
+    val searchServices = settings.searchServices.filterNot { it is SearchServiceOptions.RikkaHubOptions }
     return settings.copy(
         // 选中的助手被删除后改选第一个，避免直接读 assistantId 的地方拿到失效的 ID
         assistantId = settings.assistantId
@@ -86,6 +91,12 @@ internal fun Settings.withoutInvalidReferences(): Settings {
         },
         ttsProviders = settings.ttsProviders.distinctBy { it.id },
         asrProviders = asrProviders,
+        searchServices = searchServices,
+        searchServiceSelected = if (searchServices.size == settings.searchServices.size) {
+            settings.searchServiceSelected
+        } else {
+            searchServices.indexOfFirst { it.id == activeSearch?.id }.coerceAtLeast(0)
+        },
         selectedASRProviderId = settings.selectedASRProviderId
             ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
             ?: asrProviders.firstOrNull()?.id,

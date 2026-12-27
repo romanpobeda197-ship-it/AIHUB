@@ -21,7 +21,6 @@ import me.rerere.rikkahub.ui.pages.imggen.ImgGenVM
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationSessionsVM
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationVM
 import me.rerere.rikkahub.ui.pages.memory.MemoryFileVM
-import me.rerere.rikkahub.ui.pages.quickstart.QuickStartVM
 import me.rerere.rikkahub.ui.pages.search.SearchVM
 import me.rerere.rikkahub.ui.pages.setting.KaitHubAccountVM
 import me.rerere.rikkahub.ui.pages.setting.SettingVM
@@ -39,7 +38,6 @@ internal fun viewModelModule(forAccount: Boolean = false) = module {
             context = get(),
             settingsStore = get(),
             chatService = get(),
-            updateChecker = get(),
             analytics = if (FirebaseApp.getApps(get<Context>()).isNotEmpty()) get() else null,
             filesManager = get(),
             favoriteRepository = get(),
@@ -81,7 +79,6 @@ internal fun viewModelModule(forAccount: Boolean = false) = module {
         )
     }
     viewModelOf(::BackupVM)
-    viewModelOf(::QuickStartVM)
     viewModelOf(::ImgGenVM)
     viewModelOf(::MediaCreationSessionsVM)
     viewModel<MediaCreationVM> {

@@ -520,7 +520,7 @@ private fun CardGroupScope.stepASRItems(
         checked = setting.enableTimestamp,
         onCheckedChange = { onValueChange(setting.copy(enableTimestamp = it)) },
         headlineContent = { Text(stringResource(R.string.setting_asr_configure_step_timestamp)) },
-        supportingContent = { Text(stringResource(R.string.setting_asr_configure_step_timestamp_desc)) },
+        supportingContent = { Text(stringResource(R.string.kaithub_asr_word_timestamps)) },
     )
 
     formItem(

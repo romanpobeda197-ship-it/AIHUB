@@ -99,7 +99,13 @@ internal fun SettingPage(forAccount: Boolean, vm: SettingVM = koinViewModel()) {
             }
             if (!settings.init && !forAccount && settings.isNotConfigured()) {
                 item("setup") {
-                    ProviderConfigWarningCard { navController.navigate(Screen.QuickStart) }
+                    CardGroup {
+                        item(
+                            onClick = { navController.navigate(Screen.SettingProvider) },
+                            headlineContent = { Text(stringResource(R.string.setting_page_providers)) },
+                            supportingContent = { Text(stringResource(R.string.kaithub_settings_bring_key)) },
+                        )
+                    }
                 }
             }
             item("chat") {

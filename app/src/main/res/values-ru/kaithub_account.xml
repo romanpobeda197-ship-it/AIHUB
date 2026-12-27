@@ -2,6 +2,9 @@
 <resources>
   <string name="kaithub_settings_advanced">Расширенные настройки</string>
   <string name="kaithub_settings_chat_model">Модель чата по умолчанию</string>
+  <string name="kaithub_settings_bring_key">Подключить провайдера со своим API-ключом</string>
+  <string name="kaithub_license_attribution">На основе RikkaHub · AGPL-3.0</string>
+  <string name="kaithub_asr_word_timestamps">Добавлять временные метки для отдельных слов.</string>
   <string name="kaithub_account_title">Личный кабинет KaitHUB</string>
   <string name="kaithub_account_telegram">Войти через Telegram</string>
   <string name="kaithub_account_waiting">Подтвердите вход в браузере и вернитесь в KaitHUB.</string>

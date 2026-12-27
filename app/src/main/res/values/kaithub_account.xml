@@ -2,6 +2,9 @@
 <resources>
   <string name="kaithub_settings_advanced">Advanced settings</string>
   <string name="kaithub_settings_chat_model">Default chat model</string>
+  <string name="kaithub_settings_bring_key">Connect with your own API key</string>
+  <string name="kaithub_license_attribution">Based on RikkaHub · AGPL-3.0</string>
+  <string name="kaithub_asr_word_timestamps">Include timestamps for individual words.</string>
   <string name="kaithub_account_title">KaitHUB account</string>
   <string name="kaithub_account_telegram">Sign in with Telegram</string>
   <string name="kaithub_account_waiting">Confirm sign-in in the browser, then return to KaitHUB.</string>
