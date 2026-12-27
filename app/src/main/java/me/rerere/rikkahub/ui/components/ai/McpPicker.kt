@@ -208,12 +208,13 @@ internal fun McpPickerPage(
     mcpManager: McpManager,
     onUpdateAssistant: (Assistant) -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
     val loading = status.values.any { it == McpStatus.Connecting }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight(0.7f)
             .padding(horizontal = 16.dp),

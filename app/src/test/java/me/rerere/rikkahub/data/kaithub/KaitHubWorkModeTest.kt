@@ -1,12 +1,24 @@
 package me.rerere.rikkahub.data.kaithub
 
+import kotlin.uuid.Uuid
 import kotlinx.serialization.json.Json
+import me.rerere.rikkahub.data.ai.forKaitHubMode
+import me.rerere.rikkahub.data.ai.mcp.KAIT_HUB_GITHUB_MCP_URL
+import me.rerere.rikkahub.data.ai.mcp.githubWorkHeaders
+import me.rerere.rikkahub.data.ai.mcp.githubWriteTools
+import me.rerere.rikkahub.data.ai.mcp.kaitHubGitHubMcp
+import me.rerere.rikkahub.data.ai.mcp.kaitHubGitHubMcpId
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.withAssistantUpdate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +41,46 @@ class KaitHubWorkModeTest {
         val updated = conversation.withAssistantUpdate(assistant.copy(enableWebSearch = true), settings)
         assertTrue(checkNotNull(updated.config).workMode)
         assertTrue(checkNotNull(updated.config).enableWebSearch)
+    }
+
+    @Test
+    fun `chat strips agent connections from the turn without clearing its settings`() {
+        val configured = Assistant(
+            workspaceId = Uuid.random(),
+            mcpServers = setOf(kaitHubGitHubMcpId, Uuid.random()),
+            enabledSkills = setOf("review"),
+            localTools = listOf(LocalToolOption.TimeInfo, LocalToolOption.JavascriptEngine),
+            enableWebSearch = true,
+            enableMemory = true,
+        )
+        val chat = configured.forKaitHubMode(workMode = false)
+        assertNull(chat.workspaceId)
+        assertTrue(chat.mcpServers.isEmpty())
+        assertTrue(chat.enabledSkills.isEmpty())
+        assertEquals(listOf(LocalToolOption.TimeInfo), chat.localTools)
+        assertTrue(chat.enableWebSearch)
+        assertTrue(chat.enableMemory)
+        assertSame(configured, configured.forKaitHubMode(workMode = true))
+    }
+
+    @Test
+    fun `GitHub preset sends only selected tools to the fixed endpoint`() {
+        val config = kaitHubGitHubMcp("encrypted-fixture")
+        assertEquals(KAIT_HUB_GITHUB_MCP_URL, config.url)
+        assertTrue(config.commonOptions.headers.isEmpty())
+        val headers = config.githubWorkHeaders {
+            assertEquals("encrypted-fixture", it)
+            "fixture"
+        }.toMap()
+        assertEquals("Bearer fixture", headers["Authorization"])
+        val tools = headers.getValue("X-MCP-Tools").split(",")
+        assertTrue("get_file_contents" in tools)
+        assertTrue(tools.containsAll(githubWriteTools))
+        assertFalse("merge_pull_request" in tools)
+        assertTrue(runCatching {
+            config.copy(url = "https://example.com/mcp/").githubWorkHeaders {
+                error("Must not decrypt credentials for a replacement server")
+            }
+        }.exceptionOrNull() is IllegalArgumentException)
     }
 }

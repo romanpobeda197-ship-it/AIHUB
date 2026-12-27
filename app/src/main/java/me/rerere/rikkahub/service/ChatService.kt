@@ -1268,7 +1268,9 @@ class ChatService(
             val settings = settingsStore.awaitLoaded()
             session.updateMetadata(
                 transform = { current ->
-                    if ((current.config?.workMode == true) == enabled) {
+                    if ((current.config?.workMode == true) == enabled ||
+                        session.getJob()?.isActive == true || current.isAwaitingToolApproval
+                    ) {
                         current
                     } else {
                         val configured = current.bindConfig(settings)

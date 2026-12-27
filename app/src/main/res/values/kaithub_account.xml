@@ -33,7 +33,17 @@
   <string name="kaithub_history_offline">History sync is unavailable</string>
   <string name="kaithub_mode_chat">Chat</string>
   <string name="kaithub_mode_work">Work</string>
-  <string name="kaithub_mode_to_chat">Switch to Chat</string>
-  <string name="kaithub_mode_to_work">Switch to Work</string>
-  <string name="kaithub_mode_attach">Attach a file</string>
+  <string name="kaithub_work_connections">Work connections</string>
+  <string name="kaithub_manage_mcp">Manage MCP servers</string>
+  <string name="kaithub_github_connect">Connect an account</string>
+  <string name="kaithub_github_inactive">Available for this chat</string>
+  <string name="kaithub_github_connected">Connected to this chat</string>
+  <string name="kaithub_github_connection_error">Connection failed. Check the token.</string>
+  <string name="kaithub_github_connecting">Connecting…</string>
+  <string name="kaithub_ssh_choose">Select or add an SSH server</string>
+  <string name="kaithub_github_disable_chat">Disable in this chat</string>
+  <string name="kaithub_github_enable_chat">Use in this chat</string>
+  <string name="kaithub_github_token">Personal access token</string>
+  <string name="kaithub_github_save_error">Could not save the connection</string>
+  <string name="kaithub_github_remove">Remove token</string>
 </resources>

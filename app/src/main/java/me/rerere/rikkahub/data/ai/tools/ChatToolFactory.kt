@@ -8,6 +8,8 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
+import me.rerere.rikkahub.data.ai.mcp.githubWriteTools
+import me.rerere.rikkahub.data.ai.mcp.kaitHubGitHubMcpId
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.files.FilesManager
@@ -106,7 +108,9 @@ class ChatToolFactory(
                         name = "mcp__${serverName}__${tool.name}",
                         description = tool.description ?: "",
                         parameters = { tool.inputSchema },
-                        needsApproval = { tool.needsApproval },
+                        needsApproval = {
+                            tool.needsApproval || (serverId == kaitHubGitHubMcpId && tool.name in githubWriteTools)
+                        },
                         execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject) },
                     )
                 )

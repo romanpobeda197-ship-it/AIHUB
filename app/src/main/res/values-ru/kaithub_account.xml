@@ -33,7 +33,17 @@
   <string name="kaithub_history_offline">Синхронизация истории недоступна</string>
   <string name="kaithub_mode_chat">Чат</string>
   <string name="kaithub_mode_work">Работа</string>
-  <string name="kaithub_mode_to_chat">Перейти в Чат</string>
-  <string name="kaithub_mode_to_work">Перейти в Работу</string>
-  <string name="kaithub_mode_attach">Прикрепить файл</string>
+  <string name="kaithub_work_connections">Подключения</string>
+  <string name="kaithub_manage_mcp">Настроить серверы MCP</string>
+  <string name="kaithub_github_connect">Подключить аккаунт</string>
+  <string name="kaithub_github_inactive">Выбрать для этого чата</string>
+  <string name="kaithub_github_connected">Подключён к этому чату</string>
+  <string name="kaithub_github_connection_error">Ошибка подключения. Проверьте токен.</string>
+  <string name="kaithub_github_connecting">Подключение…</string>
+  <string name="kaithub_ssh_choose">Выбрать или добавить SSH-сервер</string>
+  <string name="kaithub_github_disable_chat">Отключить в этом чате</string>
+  <string name="kaithub_github_enable_chat">Использовать в этом чате</string>
+  <string name="kaithub_github_token">Токен доступа GitHub (PAT)</string>
+  <string name="kaithub_github_save_error">Не удалось сохранить подключение</string>
+  <string name="kaithub_github_remove">Удалить токен</string>
 </resources>

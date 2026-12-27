@@ -68,7 +68,6 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.Files02
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
@@ -81,6 +80,7 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.isAwaitingToolApproval
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellStatus
 import me.rerere.rikkahub.service.ChatError
@@ -290,6 +290,7 @@ private fun ChatPageContent(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     var showFilesSheet by remember { mutableStateOf(false) }
+    var showWorkConnections by remember(conversation.id) { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
         setting = setting,
@@ -298,8 +299,9 @@ private fun ChatPageContent(
     val allowAudioVideoAttachments =
         currentChatModel?.findProvider(setting.chatProviders) is ProviderSetting.Google
 
-    val completionProviders = remember(assistant.workspaceId, conversation.workspaceCwd, workspaceRepository) {
-        assistant.workspaceId?.let { workspaceId ->
+    val activeWorkspaceId = assistant.workspaceId.takeIf { workMode }
+    val completionProviders = remember(activeWorkspaceId, conversation.workspaceCwd, workspaceRepository) {
+        activeWorkspaceId?.let { workspaceId ->
             listOf(
                 WorkspaceCompletionProvider(
                     workspaceId = workspaceId.toString(),
@@ -342,7 +344,6 @@ private fun ChatPageContent(
                     drawerState = drawerState,
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
-                    onToggleWorkMode = { vm.updateWorkMode(!workMode) },
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
@@ -432,6 +433,16 @@ private fun ChatPageContent(
                     onMoreClick = {
                         showFilesSheet = true
                     },
+                    aboveInput = {
+                        if (!previewMode) {
+                            ChatModeChooser(
+                                workMode = workMode,
+                                enabled = loadingJob == null && !conversation.isAwaitingToolApproval,
+                                onModeChange = vm::updateWorkMode,
+                                onConnections = { showWorkConnections = true },
+                            )
+                        }
+                    },
                 )
             },
             containerColor = Color.Transparent,
@@ -507,14 +518,6 @@ private fun ChatPageContent(
                         vm.updateConversationSystemPrompt(newPrompt)
                     },
                 )
-                if (conversation.messageNodes.isEmpty() && !previewMode) {
-                    ChatModeChooser(
-                        workMode = workMode,
-                        onModeChange = vm::updateWorkMode,
-                        onAttach = { showFilesSheet = true },
-                        modifier = Modifier.align(Alignment.Center).padding(innerPadding),
-                    )
-                }
             }
         }
 
@@ -533,6 +536,15 @@ private fun ChatPageContent(
             onDismiss = { showDeleteConfirm = false },
             text = { Text(stringResource(R.string.chat_page_delete_conversation_confirm)) },
         )
+
+        if (showWorkConnections && workMode) {
+            ChatWorkConnections(
+                settings = setting,
+                assistant = assistant,
+                vm = vm,
+                onDismiss = { showWorkConnections = false },
+            )
+        }
 
         if (showFilesSheet) {
             ChatFilesPickerSheet(
@@ -632,7 +644,6 @@ private fun TopBar(
     bigScreen: Boolean,
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
-    onToggleWorkMode: () -> Unit,
     onNewChat: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
@@ -720,8 +731,6 @@ private fun TopBar(
                 }
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),
-                    workMode = conversation.config?.workMode == true,
-                    onToggleWorkMode = onToggleWorkMode,
                     onShowOverview = onShowOverview,
                     onExport = onExport,
                     onDelete = onDelete,
@@ -771,8 +780,6 @@ private fun TopBar(
 @Composable
 private fun ChatPageMenu(
     enabled: Boolean,
-    workMode: Boolean,
-    onToggleWorkMode: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -814,21 +821,6 @@ private fun ChatPageMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            if (enabled) {
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(if (workMode) R.string.kaithub_mode_to_chat else R.string.kaithub_mode_to_work))
-                    },
-                    leadingIcon = {
-                        Icon(if (workMode) HugeIcons.MessageAdd01 else HugeIcons.Files02, contentDescription = null)
-                    },
-                    onClick = {
-                        expanded = false
-                        onToggleWorkMode()
-                    },
-                )
-                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            }
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
                 MenuItem(
                     text = stringResource(R.string.chat_page_conversation_map),

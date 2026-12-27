@@ -38,6 +38,8 @@ import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.mcp.kaitHubGitHubMcp
+import me.rerere.rikkahub.data.ai.mcp.kaitHubGitHubMcpId
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.ChatDraftStore
@@ -61,6 +63,7 @@ import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.readStringPreference
 import me.rerere.rikkahub.ui.hooks.writeStringPreference
+import me.rerere.rikkahub.utils.SecretCipher
 import me.rerere.rikkahub.utils.UiState
 import me.rerere.rikkahub.utils.UpdateChecker
 import me.rerere.rikkahub.web.ApiException
@@ -334,6 +337,35 @@ class ChatVM(
         viewModelScope.launch {
             chatService.updateChatWorkMode(_conversationId, enabled)
         }
+    }
+
+    internal suspend fun saveWorkGitHub(token: String) {
+        require(token.length in 1..512 && token.all { it.code in 33..126 })
+        val config = withContext(Dispatchers.IO) { kaitHubGitHubMcp(SecretCipher.encrypt(token)) }
+        settingsStore.update { settings ->
+            settings.copy(mcpServers = settings.mcpServers.filterNot { it.id == config.id } + config)
+        }
+        useWorkGitHub(true)
+    }
+
+    internal suspend fun useWorkGitHub(enabled: Boolean) {
+        chatService.updateChatAssistant(_conversationId) { assistant ->
+            val selected = if (enabled) assistant.mcpServers + kaitHubGitHubMcpId
+                else assistant.mcpServers - kaitHubGitHubMcpId
+            assistant.copy(mcpServers = selected)
+        }
+    }
+
+    internal suspend fun removeWorkGitHub() {
+        useWorkGitHub(false)
+        settingsStore.update { settings ->
+            settings.copy(mcpServers = settings.mcpServers.filterNot { it.id == kaitHubGitHubMcpId })
+        }
+    }
+
+    internal fun useWorkWorkspace(workspaceId: String?) {
+        val id = workspaceId?.let { Uuid.parse(it) }
+        viewModelScope.launch { chatService.updateChatAssistant(_conversationId) { it.copy(workspaceId = id) } }
     }
 
     // 切换搜索方式

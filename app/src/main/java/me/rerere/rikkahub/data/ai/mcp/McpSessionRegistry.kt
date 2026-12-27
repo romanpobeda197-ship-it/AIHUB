@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.utils.SecretCipher
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -243,10 +244,9 @@ internal class McpSessionRegistry(
             oldClient?.let { closeClient(it, config.commonOptions.name) }
 
             val sdkClient = createSdkClient(config)
-            val transport = createTransport(config)
-            installTransportCallbacks(config, sdkClient, transport)
-
             try {
+                val transport = createTransport(config)
+                installTransportCallbacks(config, sdkClient, transport)
                 sdkClient.connect(transport)
                 val syncedConfig = syncTools(session, sdkClient, config)
                 if (sessions[config.id] !== session ||
@@ -328,7 +328,16 @@ internal class McpSessionRegistry(
             old.copy(
                 mcpServers = old.mcpServers.map { storedConfig ->
                     if (storedConfig.id != connectionConfig.id) return@map storedConfig
-                    val tools = mergeTools(storedConfig.commonOptions.tools, serverTools)
+                    if (!hasSameConnectionParameters(storedConfig, connectionConfig)) {
+                        updatedConfig = storedConfig
+                        return@map storedConfig
+                    }
+                    val available = if (connectionConfig.id == kaitHubGitHubMcpId) {
+                        serverTools.filter { it.name in githubWorkTools }
+                    } else {
+                        serverTools
+                    }
+                    val tools = mergeTools(storedConfig.commonOptions.tools, available)
                     storedConfig.clone(commonOptions = storedConfig.commonOptions.copy(tools = tools))
                         .also { updatedConfig = it }
                 }
@@ -439,23 +448,30 @@ internal class McpSessionRegistry(
         clientInfo = Implementation(name = config.commonOptions.name, version = "1.0")
     )
 
-    private fun createTransport(config: McpServerConfig): AbstractTransport = when (config) {
-        is McpServerConfig.SseTransportServer -> SseClientTransport(
-            urlString = config.url,
-            client = httpClient,
-            requestBuilder = { appendResolvedHeaders(config) },
-        )
+    private fun createTransport(config: McpServerConfig): AbstractTransport {
+        val headers = if (config.id == kaitHubGitHubMcpId) {
+            config.githubWorkHeaders(SecretCipher::decrypt)
+        } else {
+            config.resolvedHeaders()
+        }
+        return when (config) {
+            is McpServerConfig.SseTransportServer -> SseClientTransport(
+                urlString = config.url,
+                client = httpClient,
+                requestBuilder = { appendResolvedHeaders(headers) },
+            )
 
-        is McpServerConfig.StreamableHTTPServer -> StreamableHttpClientTransport(
-            url = config.url,
-            client = httpClient,
-            requestBuilder = { appendResolvedHeaders(config) },
-        )
+            is McpServerConfig.StreamableHTTPServer -> StreamableHttpClientTransport(
+                url = config.url,
+                client = httpClient,
+                requestBuilder = { appendResolvedHeaders(headers) },
+            )
+        }
     }
 
-    private fun HttpRequestBuilder.appendResolvedHeaders(config: McpServerConfig) {
+    private fun HttpRequestBuilder.appendResolvedHeaders(values: List<Pair<String, String>>) {
         headers.appendAll(StringValues.build {
-            config.resolvedHeaders().forEach { (name, value) -> append(name, value) }
+            values.forEach { (name, value) -> append(name, value) }
         })
     }
 
@@ -478,6 +494,7 @@ internal data class McpConnectionKey(
     val serverUrl: String,
     val clientName: String,
     val headers: List<Pair<String, String>>,
+    val githubTokenCiphertext: String? = null,
 )
 
 internal fun McpServerConfig.connectionKey(): McpConnectionKey = McpConnectionKey(
@@ -487,7 +504,8 @@ internal fun McpServerConfig.connectionKey(): McpConnectionKey = McpConnectionKe
     },
     serverUrl = serverUrl,
     clientName = commonOptions.name,
-    headers = resolvedHeaders(),
+    headers = if (id == kaitHubGitHubMcpId) emptyList() else resolvedHeaders(),
+    githubTokenCiphertext = commonOptions.githubTokenCiphertext,
 )
 
 private fun hasSameConnectionParameters(

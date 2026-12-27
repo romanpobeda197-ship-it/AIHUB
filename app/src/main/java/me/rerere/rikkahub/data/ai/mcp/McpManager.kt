@@ -147,7 +147,7 @@ class McpManager(
             .filter { it.commonOptions.enable && it.id in assistant.mcpServers }
             .flatMap { server ->
                 server.commonOptions.tools
-                    .filter { tool -> tool.enable }
+                    .filter { tool -> tool.enable && (server.id != kaitHubGitHubMcpId || tool.name in githubWorkTools) }
                     .map { tool -> Triple(server.id, server.commonOptions.name, tool) }
             }
     }
