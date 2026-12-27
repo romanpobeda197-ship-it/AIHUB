@@ -105,7 +105,8 @@ class KaitHubWorkFiles internal constructor(
             "For a web page, calculator, mini-app or a request to change one, use this tool. " +
             "Provide one complete HTML page with CSS and JavaScript inline. No network, external libraries, " +
             "storage, file access or eval. Make it responsive. To update an existing Canvas, read its source " +
-            "with read_work_document when needed and pass the existing version ID as previous_id.",
+            "with read_work_document if you do not already have it, then call this tool with the revised HTML " +
+            "and the existing version ID as previous_id.",
         parameters = {
             InputSchema.Obj(buildJsonObject {
                 put("name", field("string", "Canvas name, e.g. Calculator"))
@@ -173,7 +174,8 @@ class KaitHubWorkFiles internal constructor(
         Tool(
             name = "read_work_document",
             description = "Read the editable source of a document or Canvas previously created in this chat. " +
-                "When a next_offset is returned, request another page before revising the file.",
+                "When next_offset is returned, read the next page. Once you have the source, make the requested " +
+                "changes and save the revision. Reuse source pages you already read in this turn.",
             parameters = {
                 InputSchema.Obj(buildJsonObject {
                     put("id", field("string", "Document ID"))

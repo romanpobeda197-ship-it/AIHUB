@@ -246,15 +246,11 @@ class ConversationSession(
     val activity: StateFlow<SessionActivity?> = _activity.asStateFlow()
 
     /**
-     * 能否自动开始下一轮（收件箱派发、自动压缩）：任务槽空着，且这一轮没有在等工具审批。
+     * 能否从收件箱开始下一轮：任务槽空着，且这一轮没有在等工具审批。
      * 压缩也占任务槽，所以压缩期间同样不会开始。
      */
     val canStartNextTurn: Boolean
         get() = _generationJob.value == null && !state.value.isAwaitingToolApproval
-
-    // 自动压缩已经为哪条回复试过；压缩失败后不再为同一条回复反复重试
-    @Volatile
-    var autoCompressedReplyId: Uuid? = null
 
     val isInUse: Boolean
         get() = refCount.get() > 0 || _generationJob.value != null ||
@@ -297,12 +293,6 @@ class ConversationSession(
     }
 
     fun getJob(): Job? = _generationJob.value
-
-    /** 占着任务槽的任务中途换了在做的事（生成回复的中途压缩上下文）；槽空着时不改 */
-    @Synchronized
-    fun setActivity(activity: SessionActivity) {
-        if (_generationJob.value != null) _activity.value = activity
-    }
 
     @Synchronized
     fun cancelJobs(): List<Job> = activeJobs.toList().also { jobs ->
