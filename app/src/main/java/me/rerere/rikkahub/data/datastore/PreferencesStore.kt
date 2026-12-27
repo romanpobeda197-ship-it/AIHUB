@@ -285,6 +285,7 @@ class SettingsStore internal constructor(
         fastId: Uuid? = null,
         workDocumentsAvailable: Boolean = false,
         workCanvasAvailable: Boolean = false,
+        workVersionsAvailable: Boolean = false,
     ) {
         awaitLoaded()
         synchronized(stateLock) {
@@ -292,6 +293,7 @@ class SettingsStore internal constructor(
                 sharedChatProvider = provider, sharedChatDefaultId = defaultId, sharedChatFastId = fastId,
                 workDocumentsAvailable = workDocumentsAvailable,
                 workCanvasAvailable = workCanvasAvailable,
+                workVersionsAvailable = workVersionsAvailable,
             )
         }
     }

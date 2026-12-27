@@ -36,6 +36,7 @@
   <string name="kaithub_work_connections">Work connections</string>
   <string name="kaithub_work_activity_answer">Preparing a reply…</string>
   <string name="kaithub_work_activity_read_source">Reading the source…</string>
+  <string name="kaithub_work_activity_open_version">Opening a saved version…</string>
   <string name="kaithub_work_activity_save_canvas">Saving the Canvas…</string>
   <string name="kaithub_work_activity_save_document">Preparing the document…</string>
   <string name="kaithub_work_activity_calculate">Checking the calculation…</string>
@@ -64,6 +65,12 @@
   <string name="kaithub_work_file_previous">Previous</string>
   <string name="kaithub_work_file_next">Next</string>
   <string name="kaithub_work_file_error">Unable to open the document</string>
+  <string name="kaithub_work_versions">Versions</string>
+  <string name="kaithub_work_versions_error">Could not load version history</string>
+  <string name="kaithub_work_version_number">Version %1$d</string>
+  <string name="kaithub_work_version_parent">From version %1$d</string>
+  <string name="kaithub_work_version_open">Open now</string>
+  <string name="kaithub_work_version_latest">Latest</string>
   <string name="kaithub_canvas_open">Open Canvas</string>
   <string name="kaithub_canvas_previous">Previous version</string>
   <string name="kaithub_canvas_next">Next version</string>

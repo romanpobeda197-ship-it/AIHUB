@@ -72,7 +72,9 @@ class ChatToolFactory(
             }
             coreMemory?.tools()?.let { addAll(it) }
             if (workMode && settings.workDocumentsAvailable) {
-                workFiles?.tools(conversationId, settings.workCanvasAvailable)?.let { addAll(it) }
+                workFiles?.tools(
+                    conversationId, settings.workCanvasAvailable, settings.workVersionsAvailable,
+                )?.let { addAll(it) }
             }
             if (externalSearchAvailable && shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))

@@ -41,6 +41,7 @@ internal data class KaitHubModelCatalog(
     val routing: Boolean = false,
     @SerialName("work_documents") val workDocuments: Boolean = false,
     @SerialName("work_canvas") val workCanvas: Boolean = false,
+    @SerialName("work_versions") val workVersions: Boolean = false,
 ) {
     fun chatProvider(): ProviderSetting.OpenAI? {
         val supported = models.asSequence()
@@ -165,6 +166,7 @@ internal class KaitHubSharedChat(
             if (!closed.get()) {
                 settings.setSharedChatProvider(
                     provider, (auto ?: default)?.id, fast?.id, catalog.workDocuments, catalog.workCanvas,
+                    catalog.workVersions,
                 )
             }
         } catch (cancelled: CancellationException) {

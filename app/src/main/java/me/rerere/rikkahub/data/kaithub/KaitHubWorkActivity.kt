@@ -11,6 +11,7 @@ internal fun UIMessage.runningWorkAction(): Int? {
     } ?: return null
     return when (tool.toolName) {
         "read_work_document" -> R.string.kaithub_work_activity_read_source
+        "open_work_document_version" -> R.string.kaithub_work_activity_open_version
         "create_work_canvas" -> R.string.kaithub_work_activity_save_canvas
         "create_work_document" -> R.string.kaithub_work_activity_save_document
         "calculate_work_expression" -> R.string.kaithub_work_activity_calculate

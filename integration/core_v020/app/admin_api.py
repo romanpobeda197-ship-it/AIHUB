@@ -156,7 +156,8 @@ def install_routes(mcp, connect, get_token):
                 return response({"error": "Unauthorized"}, 401)
             if user["scope"] != "account":
                 return response({"error": "Forbidden"}, 403)
-            return response(dict(model_catalog.list_models(db), work_documents=True, work_canvas=True))
+            return response(dict(model_catalog.list_models(db), work_documents=True, work_canvas=True,
+                                 work_versions=True))
 
     @mcp.custom_route("/api/v1/admin/models", methods=["GET"])
     async def admin_models(request):

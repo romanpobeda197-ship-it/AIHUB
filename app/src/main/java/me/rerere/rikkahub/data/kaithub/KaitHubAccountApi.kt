@@ -273,6 +273,20 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             if (it.id != ref.id || it.spec == null) throw IOException("Invalid document source")
         }
 
+    internal suspend fun workDocumentVersions(session: KaitHubSession, ref: WorkDocumentRef): List<WorkDocumentResult> {
+        val route = "chats/${ref.chatId}/documents/${ref.id}/versions"
+        val history = workJson<WorkDocumentHistory>(workRoute(session, route)).versions
+        val seen = mutableSetOf<Uuid>()
+        history.forEachIndexed { index, version ->
+            checkWorkDocument(ref.chatId, version)
+            val parent = version.previousId
+            val validParent = if (index == 0) parent == null else parent != null && parent in seen
+            if (!validParent || !seen.add(version.id)) throw IOException("Invalid document version history")
+        }
+        if (ref.id !in seen) throw IOException("Missing document version")
+        return history
+    }
+
     internal suspend fun downloadWorkDocument(
         session: KaitHubSession,
         ref: WorkDocumentRef,

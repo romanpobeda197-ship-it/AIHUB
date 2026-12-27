@@ -73,11 +73,27 @@ internal data class WorkDocumentResult(
     fun asPart(chatId: Uuid) = UIMessagePart.Document(WorkDocumentRef(chatId, id).url, name, mime)
 }
 
+@Serializable
+internal data class WorkDocumentHistory(val versions: List<WorkDocumentResult>)
+
+internal fun List<WorkDocumentResult>.selectWorkVersion(anchor: Uuid, selector: String): WorkDocumentResult? {
+    val current = firstOrNull { it.id == anchor } ?: return null
+    return when (selector.lowercase()) {
+        "first" -> first()
+        "latest" -> last()
+        "current" -> current
+        "previous" -> firstOrNull { it.id == current.previousId }
+        else -> selector.toIntOrNull()?.takeIf { it > 0 }?.let { getOrNull(it - 1) }
+    }
+}
+
 class KaitHubWorkFiles internal constructor(
     private val api: KaitHubAccountApi,
     private val session: KaitHubSession,
 ) {
     internal suspend fun describe(ref: WorkDocumentRef) = api.workDocument(session, ref)
+
+    internal suspend fun versions(ref: WorkDocumentRef) = api.workDocumentVersions(session, ref)
 
     internal suspend fun download(ref: WorkDocumentRef, expectedMime: String) =
         api.downloadWorkDocument(session, ref, expectedMime)
@@ -128,7 +144,7 @@ class KaitHubWorkFiles internal constructor(
         },
     )
 
-    internal fun tools(chatId: Uuid, canvasAvailable: Boolean): List<Tool> = listOf(
+    internal fun tools(chatId: Uuid, canvasAvailable: Boolean, versionsAvailable: Boolean): List<Tool> = listOf(
         Tool(
             name = "create_work_document",
             description = "Create a downloadable TXT, PDF, DOCX or XLSX in this chat. " +
@@ -210,7 +226,38 @@ class KaitHubWorkFiles internal constructor(
             },
             execute = { args -> listOf(UIMessagePart.Text(api.calculateWorkExpression(session, args.jsonObject))) },
         ),
-    ) + if (canvasAvailable) listOf(canvasTool(chatId)) else emptyList()
+    ) + listOfNotNull(
+        if (canvasAvailable) canvasTool(chatId) else null,
+        if (versionsAvailable) versionTool(chatId) else null,
+    )
+
+    private fun versionTool(chatId: Uuid) = Tool(
+        name = "open_work_document_version",
+        description = "Open a saved document or Canvas version in this chat. " +
+            "Use this for requests like 'show the first spreadsheet' or 'open the previous Canvas'. " +
+            "Pass a known document ID from this chat and select first, previous, current, latest, or a version number. " +
+            "This returns the original saved version.",
+        parameters = {
+            InputSchema.Obj(buildJsonObject {
+                put("id", field("string", "Document ID in the version history"))
+                put("version", field("string", "first, previous, current, latest, or a version number starting from 1"))
+            }, required = listOf("id", "version"))
+        },
+        execute = { args ->
+            val input = args.jsonObject
+            val id = Uuid.parse(requireNotNull(input["id"]?.jsonPrimitive?.contentOrNull))
+            val selector = requireNotNull(input["version"]?.jsonPrimitive?.contentOrNull).trim()
+            val history = versions(WorkDocumentRef(chatId, id))
+            val selected = requireNotNull(history.selectWorkVersion(id, selector)) {
+                "Requested version does not exist. Available version numbers are 1 to ${history.size}."
+            }
+            val number = history.indexOf(selected) + 1
+            listOf(
+                UIMessagePart.Text("Opened ${selected.name}, version $number. Document ID: ${selected.id}."),
+                selected.asPart(chatId),
+            )
+        },
+    )
 }
 
 private fun field(type: String, description: String) = buildJsonObject {

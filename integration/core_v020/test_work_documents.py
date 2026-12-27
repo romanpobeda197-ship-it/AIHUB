@@ -111,6 +111,8 @@ class WorkDocumentsTest(unittest.TestCase):
         self.assertEqual(self.call("a", "GET", new_path).json()["previous_id"], first_id)
         self.assertEqual(self.call("a", "GET", old_path).json()["spec"]["text"], v1["text"])
         self.assertEqual(self.call("a", "GET", new_path).json()["spec"]["text"], v2["text"])
+        self.assertEqual(self.call("a", "GET", new_path + "/versions").json(),
+                         {"versions": [first.json(), second.json()]})
         self.assertEqual(self.call("b", "GET", new_path).status_code, 404)
         self.assertEqual(self.call("a", "POST", self.base, json=dict(v2, format="txt")).status_code, 400)
         self.assertEqual(self.call("a", "POST", self.base, json=dict(v1, text="x" * (49 * 1024))).status_code, 413)
@@ -118,6 +120,33 @@ class WorkDocumentsTest(unittest.TestCase):
         self.assertEqual(download.content, v2["text"].encode())
         self.assertIn("attachment", download.headers["Content-Disposition"])
         self.assertIn("sandbox", download.headers["Content-Security-Policy"])
+
+    def test_version_history_keeps_alternate_revisions_and_is_private(self):
+        def create(text, previous_id=None, file_format="txt"):
+            spec = {"name": "План", "format": file_format, "text": text, "previous_id": previous_id}
+            result = self.call("a", "POST", self.base, json=spec)
+            self.assertEqual(result.status_code, 201, result.text)
+            return result.json()
+
+        first = create("Первая версия")
+        unrelated = create("Самостоятельный документ")
+        second = create("Вторая версия", first["id"], "docx")
+        third = create("Правка второй", second["id"])
+        alternative = create("Правка первой", first["id"])
+        expected = {"versions": [first, second, third, alternative]}
+        for item in expected["versions"]:
+            history = self.call("a", "GET", f"{self.base}/{item['id']}/versions")
+            self.assertEqual(history.status_code, 200)
+            self.assertEqual(history.json(), expected)
+            self.assertEqual(history.headers["Cache-Control"], "no-store")
+        path = f"{self.base}/{alternative['id']}/versions"
+        self.assertEqual(self.call("b", "GET", path).status_code, 404)
+        self.assertEqual(self.call("mcp", "GET", path).status_code, 401)
+        self.assertEqual(self.call(None, "GET", path).status_code, 401)
+        other_chat = f"/api/v1/chats/{uuid4()}/documents/{alternative['id']}/versions"
+        self.assertEqual(self.call("a", "GET", other_chat).status_code, 404)
+        separate = self.call("a", "GET", f"{self.base}/{unrelated['id']}/versions")
+        self.assertEqual(separate.json(), {"versions": [unrelated]})
 
     def test_formula_and_calculator_do_not_execute_remote_or_arbitrary_operations(self):
         for bad in (

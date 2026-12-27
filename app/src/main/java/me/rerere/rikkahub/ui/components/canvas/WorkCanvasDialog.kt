@@ -55,6 +55,8 @@ import me.rerere.rikkahub.data.kaithub.WorkDocumentRef
 import me.rerere.rikkahub.data.kaithub.WorkDocumentResult
 import me.rerere.rikkahub.data.kaithub.workCanvasMaxBytes
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
+import me.rerere.rikkahub.ui.components.message.WorkVersionsDialog
+import me.rerere.rikkahub.ui.context.LocalSettings
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
@@ -68,6 +70,7 @@ internal fun WorkCanvasDialog(
 ) {
     val first = document.workCanvasRef() ?: return
     val files: KaitHubWorkFiles = koinInject()
+    val versionHistoryAvailable = LocalSettings.current.workVersionsAvailable
     val scope = rememberCoroutineScope()
     var ref by remember(first) { mutableStateOf(first) }
     var forward by remember(first) { mutableStateOf(emptyList<Uuid>()) }
@@ -80,6 +83,7 @@ internal fun WorkCanvasDialog(
     var loadAttempt by remember(ref) { mutableIntStateOf(0) }
     var selectedTab by remember(first) { mutableIntStateOf(0) }
     var showPrompt by remember(ref) { mutableStateOf(false) }
+    var showVersions by remember(ref) { mutableStateOf(false) }
     val dirty = draft != original
     val validDraft = remember(draft) { draft.isNotBlank() && draft.encodeToByteArray().size <= workCanvasMaxBytes }
 
@@ -119,7 +123,11 @@ internal fun WorkCanvasDialog(
                         Text(stringResource(R.string.kaithub_work_file_close))
                     }
                     val previous = loaded?.previousId
-                    if (previous != null || next != null) {
+                    if (versionHistoryAvailable && loaded != null) {
+                        TextButton(onClick = { showVersions = true }, enabled = !dirty && !saving) {
+                            Text(stringResource(R.string.kaithub_work_versions))
+                        }
+                    } else if (previous != null || next != null) {
                         IconButton(
                             enabled = previous != null && !dirty && !saving,
                             onClick = {
@@ -232,6 +240,18 @@ internal fun WorkCanvasDialog(
                 }
             }
         }
+    }
+    if (showVersions) {
+        WorkVersionsDialog(
+            files = files,
+            current = ref,
+            onSelect = { version ->
+                showVersions = false
+                forward = emptyList()
+                ref = WorkDocumentRef(first.chatId, version.id)
+            },
+            onDismiss = { showVersions = false },
+        )
     }
     if (showPrompt && currentPart != null && onAsk != null) {
         CanvasPrompt(

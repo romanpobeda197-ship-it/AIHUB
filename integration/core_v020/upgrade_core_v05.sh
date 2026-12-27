@@ -80,7 +80,11 @@ import sys
 live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
-    "work_documents.py": (None, "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef"),
+    "work_documents.py": (
+        None,
+        "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef",
+        "9096636330570b97f2215ffbdfbbde86ab81570e181f516b0c8f4caeee733510",
+    ),
     "WorkExportSans.ttf": (None,),
     "WorkExportSans-LICENSE.txt": (None,),
     "usage.py": ("ff8d57ef191d1c5b7bdf24acbdd9de6f974c238be9d163c13b70c8c78d00cc47",),
@@ -89,6 +93,7 @@ known = {
         "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
         "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
         "9d9c5bfd3f4f47073f82269317a0d50d0c92233dd2c9a296473f7e1488b203a4",
+        "040dfe8f51fb8f3b9ee7b1186ac5e709387b31e24b374bf9bf50feeb131cb31c",
     ),
     "model_catalog.py": (
         "615efe004b196d72762c483597e4eae6b4bff471d6ce4c931019f1a1709136e8",

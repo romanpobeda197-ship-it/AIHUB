@@ -36,6 +36,7 @@
   <string name="kaithub_work_connections">Подключения</string>
   <string name="kaithub_work_activity_answer">Готовлю ответ…</string>
   <string name="kaithub_work_activity_read_source">Читаю исходник…</string>
+  <string name="kaithub_work_activity_open_version">Открываю сохранённую версию…</string>
   <string name="kaithub_work_activity_save_canvas">Сохраняю Canvas…</string>
   <string name="kaithub_work_activity_save_document">Готовлю документ…</string>
   <string name="kaithub_work_activity_calculate">Проверяю расчёт…</string>
@@ -64,6 +65,12 @@
   <string name="kaithub_work_file_previous">Назад</string>
   <string name="kaithub_work_file_next">Дальше</string>
   <string name="kaithub_work_file_error">Не удалось открыть документ</string>
+  <string name="kaithub_work_versions">Версии</string>
+  <string name="kaithub_work_versions_error">Не удалось загрузить список версий</string>
+  <string name="kaithub_work_version_number">Версия %1$d</string>
+  <string name="kaithub_work_version_parent">На основе версии %1$d</string>
+  <string name="kaithub_work_version_open">Открыта</string>
+  <string name="kaithub_work_version_latest">Последняя</string>
   <string name="kaithub_canvas_open">Открыть Canvas</string>
   <string name="kaithub_canvas_previous">Предыдущая версия</string>
   <string name="kaithub_canvas_next">Следующая версия</string>

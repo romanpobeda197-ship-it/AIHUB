@@ -52,10 +52,12 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubWorkFiles
 import me.rerere.rikkahub.data.kaithub.WorkDocumentRef
+import me.rerere.rikkahub.data.kaithub.WorkDocumentResult
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.data.kaithub.workDocumentRef
 import me.rerere.rikkahub.ui.components.canvas.WorkCanvasCard
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
+import me.rerere.rikkahub.ui.context.LocalSettings
 import org.koin.compose.koinInject
 import java.io.File
 
@@ -70,17 +72,18 @@ internal fun WorkDocumentCard(document: UIMessagePart.Document) {
     val files = if (profile != null) koinInject<KaitHubWorkFiles>() else null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var preview by remember(ref) { mutableStateOf(false) }
+    var preview by remember(ref) { mutableStateOf<UIMessagePart.Document?>(null) }
     var busy by remember(ref) { mutableStateOf(false) }
     var failed by remember(ref) { mutableStateOf(false) }
 
-    fun transfer(action: suspend (ByteArray) -> Unit) {
+    fun transfer(target: UIMessagePart.Document = document, action: suspend (ByteArray) -> Unit) {
         if (files == null || busy) return
+        val targetRef = target.workDocumentRef() ?: return
         busy = true
         failed = false
         scope.launch {
             try {
-                action(files.download(ref, document.mime))
+                action(files.download(targetRef, target.mime))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -107,7 +110,7 @@ internal fun WorkDocumentCard(document: UIMessagePart.Document) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(document.fileName, style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton(onClick = { preview = true }, enabled = files != null && !busy) {
+                TextButton(onClick = { preview = document }, enabled = files != null && !busy) {
                     Text(stringResource(R.string.kaithub_work_file_open))
                 }
                 TextButton(onClick = { save.launch(document.fileName) }, enabled = files != null && !busy) {
@@ -133,15 +136,17 @@ internal fun WorkDocumentCard(document: UIMessagePart.Document) {
             )
         }
     }
-    if (preview && files != null && profile != null) {
-        WorkDocumentPreview(document, ref, files, onExternal = {
-            transfer { bytes ->
+    val selected = preview
+    val selectedRef = selected?.workDocumentRef()
+    if (selected != null && selectedRef != null && files != null && profile != null) {
+        WorkDocumentPreview(selected, selectedRef, files, onExternal = {
+            transfer(selected) { bytes ->
                 val file = withContext(Dispatchers.IO) {
-                    exportCopy(context, profile.userId, document.fileName, bytes)
+                    exportCopy(context, profile.userId, selected.fileName, bytes)
                 }
-                openExternal(context, document.mime, file, share = false)
+                openExternal(context, selected.mime, file, share = false)
             }
-        }, onDismiss = { preview = false })
+        }, onSelectVersion = { preview = it.asPart(ref.chatId) }, onDismiss = { preview = null })
     }
 }
 
@@ -168,6 +173,7 @@ private fun WorkDocumentPreview(
     ref: WorkDocumentRef,
     files: KaitHubWorkFiles,
     onExternal: () -> Unit,
+    onSelectVersion: (WorkDocumentResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -176,6 +182,7 @@ private fun WorkDocumentPreview(
     var page by remember(ref) { mutableIntStateOf(0) }
     var rendered by remember(ref) { mutableStateOf<PdfPreviewPage?>(null) }
     var failed by remember(ref) { mutableStateOf(false) }
+    var showVersions by remember(ref) { mutableStateOf(false) }
 
     LaunchedEffect(ref) {
         try {
@@ -208,6 +215,11 @@ private fun WorkDocumentPreview(
                 Text(document.fileName, style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.kaithub_work_file_close)) }
+                    if (LocalSettings.current.workVersionsAvailable) {
+                        TextButton(onClick = { showVersions = true }) {
+                            Text(stringResource(R.string.kaithub_work_versions))
+                        }
+                    }
                     TextButton(onClick = onExternal) { Text(stringResource(R.string.kaithub_work_file_external)) }
                 }
                 val current = rendered
@@ -235,6 +247,17 @@ private fun WorkDocumentPreview(
                 }
             }
         }
+    }
+    if (showVersions) {
+        WorkVersionsDialog(
+            files = files,
+            current = ref,
+            onSelect = {
+                showVersions = false
+                onSelectVersion(it)
+            },
+            onDismiss = { showVersions = false },
+        )
     }
 }
 

@@ -267,6 +267,19 @@ def metadata(row):
             "mime": MIME_TYPES[row[2]], "previous_id": row[3]}
 
 
+def revision_history(db, user_id, chat_id, document_id):
+    rows = db.execute("""
+        SELECT id, name, format, previous_id FROM work_documents
+        WHERE user_id = ? AND chat_id = ? ORDER BY rowid
+    """, (user_id, chat_id)).fetchall()
+    # Each parent was inserted before its children, including revisions of older versions.
+    roots = {}
+    for version_id, _, _, previous_id in rows:
+        roots[version_id] = roots.get(previous_id, version_id)
+    root = roots.get(document_id)
+    return [metadata(row) for row in rows if roots[row[0]] == root]
+
+
 def install_routes(mcp, connect, get_token):
     with closing(connect()) as db, db:
         init_schema(db)
@@ -341,6 +354,21 @@ def install_routes(mcp, connect, get_token):
     @mcp.custom_route(base + "/{document_id}/file", methods=["GET"])
     async def download(request):
         return get_saved(request, include_content=True)
+
+    @mcp.custom_route(base + "/{document_id}/versions", methods=["GET"])
+    async def versions(request):
+        try:
+            chat_id = checked_chat_id(request.path_params["chat_id"])
+            document_id = checked_chat_id(request.path_params["document_id"])
+        except (ValueError, TypeError, AttributeError):
+            return response({"error": "Document not found"}, 404)
+        with account_transaction(connect, get_token) as (db, user_id):
+            if user_id is None:
+                return response({"error": "Account session required"}, 401)
+            history = revision_history(db, user_id, chat_id, document_id)
+        if not history:
+            return response({"error": "Document not found"}, 404)
+        return response({"versions": history})
 
     def get_saved(request, *, include_content):
         try:
