@@ -32,9 +32,10 @@ CHAT_FIELDS = {
 
 
 class GatewayError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, *, details=None):
         super().__init__(message)
         self.status = status
+        self.details = details or {}
 
 
 def provider_key():
@@ -53,8 +54,13 @@ def provider_key():
         return ""
 
 
-def _error(status, message):
-    return JSONResponse({"error": {"message": message}}, status_code=status, headers=HEADERS)
+def _error(status, message, details=None):
+    error = {"message": message}
+    error.update(details or {})
+    headers = HEADERS.copy()
+    if "retry_after" in error:
+        headers["Retry-After"] = str(error["retry_after"])
+    return JSONResponse({"error": error}, status_code=status, headers=headers)
 
 
 async def _payload(request):
@@ -157,7 +163,8 @@ def _reserve(connect, token, model, *, work, balanced, tools, effort, fallback=F
                  else model_catalog.select_chat_model(db, model, work=work, balanced=balanced, tools=tools, effort=effort))
         if found is None:
             raise GatewayError(404, "Shared chat model unavailable")
-        day = int(time.time()) // 86400
+        now = int(time.time())
+        day = now // 86400
         # Reserve before contacting the provider. A network failure may still be billed.
         db.execute("DELETE FROM model_chat_daily WHERE day < ?", (day,))
         used, total = db.execute("""
@@ -166,13 +173,26 @@ def _reserve(connect, token, model, *, work, balanced, tools, effort, fallback=F
             FROM model_chat_daily WHERE day = ?
         """, (user["user_id"], day)).fetchone()
         limits = model_catalog.daily_limits(db)
-        if used >= limits["account"] or total >= limits["global"]:
-            raise GatewayError(429, "Daily shared chat limit reached")
+        if used >= limits["account"]:
+            raise _daily_limit_error(day, now, "account", used, limits["account"])
+        if total >= limits["global"]:
+            raise _daily_limit_error(day, now, "global", total, limits["global"])
         db.execute("""
             INSERT INTO model_chat_daily(day, user_id, calls) VALUES (?, ?, 1)
             ON CONFLICT(day, user_id) DO UPDATE SET calls = calls + 1
         """, (day, user["user_id"]))
     return found
+
+
+def _daily_limit_error(day, now, scope, used, limit):
+    reset_at = (day + 1) * 86400
+    return GatewayError(429, "Daily shared chat limit reached", details={
+        "code": f"{scope}_daily_limit",
+        "used": used,
+        "limit": limit,
+        "reset_at": reset_at,
+        "retry_after": reset_at - now,
+    })
 
 
 def _provider_client():
@@ -184,7 +204,11 @@ def _provider_client():
 
 def _validate_reply(upstream, stream):
     if upstream.status_code == 429:
-        raise GatewayError(429, "Provider is temporarily limiting requests")
+        details = {"code": "provider_rate_limit"}
+        retry_after = upstream.headers.get("retry-after", "").strip()
+        if 1 <= len(retry_after) <= 6 and retry_after.isascii() and retry_after.isdecimal():
+            details["retry_after"] = int(retry_after)
+        raise GatewayError(429, "Provider is temporarily limiting requests", details=details)
     if not upstream.is_success:
         raise GatewayError(502, "Provider rejected the chat request")
     media_type = upstream.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -270,7 +294,7 @@ def install_routes(mcp, connect, get_token):
                     raise
                 return await _send(payload, key, fallback, effort, False, deadline)
         except GatewayError as error:
-            return _error(error.status, str(error))
+            return _error(error.status, str(error), error.details)
         except PermissionError:
             return _error(401, "Account session required")
         except (httpx.TimeoutException, TimeoutError):

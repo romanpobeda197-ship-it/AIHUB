@@ -69,4 +69,13 @@
   <string name="kaithub_canvas_interrupted">Предпросмотр остановился. Нажмите «Перезапустить».</string>
   <string name="kaithub_canvas_save_error">Не удалось сохранить версию Canvas</string>
   <string name="kaithub_canvas_size">Введите HTML объёмом до 48 КиБ.</string>
+  <string name="kaithub_canvas_empty_preview">Предпросмотр пока пуст. Загляните в «Код» или «Консоль».</string>
+  <string name="kaithub_rate_account">Исчерпан дневной лимит вызовов моделей для этого аккаунта KaitHUB.</string>
+  <string name="kaithub_rate_global">Исчерпан общий дневной лимит вызовов моделей KaitHUB.</string>
+  <string name="kaithub_rate_core">Исчерпан дневной лимит вызовов моделей KaitHUB.</string>
+  <string name="kaithub_rate_provider">TeamoRouter ограничил запросы к этой модели. Выберите другую модель или повторите позже.</string>
+  <string name="kaithub_rate_unknown">Достигнут лимит вызовов модели.</string>
+  <string name="kaithub_rate_used">Использовано %1$d из %2$d вызовов.</string>
+  <string name="kaithub_rate_reset">Сброс лимита: %1$s.</string>
+  <string name="kaithub_rate_retry">Повторите через %1$d сек.</string>
 </resources>

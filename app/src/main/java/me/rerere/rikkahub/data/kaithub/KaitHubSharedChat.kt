@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.kaithub
 
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -123,6 +124,7 @@ internal sealed interface KaitHubModelCatalogEdit {
 internal class KaitHubSharedChat(
     private val api: KaitHubAccountApi,
     private val session: KaitHubSession,
+    context: Context,
 ) {
     private val closed = AtomicBoolean()
     private val network = OkHttpClient.Builder()
@@ -141,11 +143,18 @@ internal class KaitHubSharedChat(
             ) {
                 throw IOException("Invalid KaitHUB shared chat endpoint")
             }
-            chain.proceed(
+            val response = chain.proceed(
                 request.newBuilder()
                     .header("Authorization", "Bearer ${session.token}")
                     .build()
             )
+            if (response.code == 429) {
+                val limit = response.use {
+                    KaitHubModelRateLimit.fromBody(it.peekBody(4096).string())
+                }
+                throw IOException(limit.displayMessage(context))
+            }
+            response
         }
         .build()
     private val provider = OpenAIProvider(network)

@@ -69,4 +69,13 @@
   <string name="kaithub_canvas_interrupted">Preview stopped. Press Restart to run it again.</string>
   <string name="kaithub_canvas_save_error">Unable to save the Canvas version</string>
   <string name="kaithub_canvas_size">Enter HTML up to 48 KiB.</string>
+  <string name="kaithub_canvas_empty_preview">The preview is still empty. Check Code or Console.</string>
+  <string name="kaithub_rate_account">This account has reached its daily model-call limit in KaitHUB.</string>
+  <string name="kaithub_rate_global">KaitHUB has reached its total daily model-call limit.</string>
+  <string name="kaithub_rate_core">KaitHUB has reached its daily model-call limit.</string>
+  <string name="kaithub_rate_provider">TeamoRouter is limiting calls to this model. Choose another model or try again later.</string>
+  <string name="kaithub_rate_unknown">A model-call limit was reached.</string>
+  <string name="kaithub_rate_used">Requests used: %1$d of %2$d.</string>
+  <string name="kaithub_rate_reset">Reset: %1$s.</string>
+  <string name="kaithub_rate_retry">Wait %1$d seconds before trying again.</string>
 </resources>

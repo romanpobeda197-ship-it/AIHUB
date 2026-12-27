@@ -209,7 +209,7 @@ private fun DailyLimitsEditor(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(
             value = accountInput,
-            onValueChange = { accountInput = it.take(3) },
+            onValueChange = { accountInput = it.take(caps.account.toString().length) },
             label = { Text(stringResource(R.string.kaithub_daily_account_limit, caps.account)) },
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -218,7 +218,7 @@ private fun DailyLimitsEditor(
         )
         OutlinedTextField(
             value = totalInput,
-            onValueChange = { totalInput = it.take(3) },
+            onValueChange = { totalInput = it.take(caps.total.toString().length) },
             label = { Text(stringResource(R.string.kaithub_daily_global_limit, caps.total)) },
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

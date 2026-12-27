@@ -313,10 +313,47 @@ class ModelCatalogTest(unittest.TestCase):
             side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
         ):
             self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 502)
-            self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 429)
+            account_reply = self.call("a", "POST", route, json=payload)
             self.assertEqual(self.call("b", "POST", route, json=payload).json(), {"choices": []})
-            self.assertEqual(self.call("admin", "POST", route, json=payload).status_code, 429)
+            global_reply = self.call("admin", "POST", route, json=payload)
         self.assertEqual(attempts, 2)
+        for reply, scope, limit in ((account_reply, "account", 1), (global_reply, "global", 2)):
+            self.assertEqual(reply.status_code, 429)
+            error = reply.json()["error"]
+            self.assertEqual(error["code"], f"{scope}_daily_limit")
+            self.assertEqual((error["used"], error["limit"]), (limit, limit))
+            self.assertEqual(error["reset_at"] % 86400, 0)
+            self.assertGreater(error["retry_after"], 0)
+            self.assertEqual(reply.headers["Retry-After"], str(error["retry_after"]))
+
+    def test_owner_can_raise_limits_and_provider_reports_its_own_limit(self):
+        self.enable_chat_model()
+        catalog = self.call("admin", "GET", "/api/v1/admin/models").json()
+        self.assertEqual(catalog["daily_limits"], {"account": 20, "global": 100})
+        self.assertEqual(catalog["daily_limit_caps"], {"account": 200, "global": 1000})
+        limits = {"action": "model_limits", "account": 200, "global": 1000,
+                  "expected_revision": catalog["revision"]}
+        route = "/api/v1/admin/control"
+        self.assertEqual(self.call("a", "POST", route, json=limits).status_code, 403)
+        self.assertEqual(self.call("admin", "POST", route, json=dict(limits, **{"global": 1001})).status_code, 400)
+        self.assertEqual(self.call("admin", "POST", route, json=limits).status_code, 200)
+
+        def provider(request):
+            return httpx.Response(429, headers={"Retry-After": "45"}, text="private provider details")
+
+        with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
+            model_gateway, "_provider_client",
+            side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
+        ):
+            payload = {"messages": [{"role": "user", "content": "hello"}]}
+            reply = self.call("admin", "POST", model_gateway.CHAT_PATH, json=payload)
+        self.assertEqual(reply.status_code, 429)
+        self.assertEqual(reply.headers["Retry-After"], "45")
+        self.assertEqual(reply.json()["error"], {
+            "message": "Provider is temporarily limiting requests",
+            "code": "provider_rate_limit",
+            "retry_after": 45,
+        })
 
 
 if __name__ == "__main__":

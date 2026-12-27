@@ -46,7 +46,7 @@ internal class AccountChatGraph(
                 single { api }
                 if (session != null) {
                     single { KaitHubCoreMemory(api, session) }
-                    single { KaitHubSharedChat(api, session) }
+                    single { KaitHubSharedChat(api, session, context.applicationContext) }
                     single { KaitHubWorkFiles(api, session) }
                 }
             },

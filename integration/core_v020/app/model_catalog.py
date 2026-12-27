@@ -6,6 +6,7 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,95}\Z")
 AUTO_MODEL = "kaithub:auto"
 REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 DAILY_LIMITS = {"account": 20, "global": 100}
+DAILY_LIMIT_CAPS = {"account": 200, "global": 1000}
 AUTO_ROLES = ("economy", "balanced", "work")
 ROUTING_ROLES = (*AUTO_ROLES, "standard", "fallback")
 PROTOCOLS = {"openai_chat", "openai_responses", "anthropic_messages", "gemini"}
@@ -161,7 +162,7 @@ def set_limits(db, data):
     if set(data) != {"action", "account", "global", "expected_revision"}:
         raise ValueError("Invalid daily limit fields")
     _require_revision(db, data)
-    if any(type(data[key]) is not int or not 1 <= data[key] <= cap for key, cap in DAILY_LIMITS.items()):
+    if any(type(data[key]) is not int or not 1 <= data[key] <= cap for key, cap in DAILY_LIMIT_CAPS.items()):
         raise ValueError("Invalid daily limit")
     if data["account"] > data["global"]:
         raise ValueError("Account limit exceeds global limit")
@@ -200,7 +201,7 @@ def list_models(db, *, admin=False):
     catalog = {"revision": revision, "default_id": default, "routing": True, "models": models}
     if admin:
         catalog["daily_limits"] = daily_limits(db)
-        catalog["daily_limit_caps"] = DAILY_LIMITS
+        catalog["daily_limit_caps"] = DAILY_LIMIT_CAPS
     return catalog
 
 

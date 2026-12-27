@@ -271,6 +271,7 @@ private fun CanvasPrompt(onDismiss: () -> Unit, onSend: (String) -> Unit) {
 private fun CanvasResult(html: String, modifier: Modifier) {
     var generation by remember { mutableIntStateOf(0) }
     var interrupted by remember { mutableStateOf(false) }
+    var emptyPreview by remember { mutableStateOf(false) }
     var showConsole by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<String>() }
 
@@ -279,11 +280,19 @@ private fun CanvasResult(html: String, modifier: Modifier) {
             TextButton(onClick = {
                 messages.clear()
                 interrupted = false
+                emptyPreview = false
                 generation++
             }) { Text(stringResource(R.string.kaithub_canvas_restart)) }
             TextButton(onClick = { showConsole = !showConsole }) {
                 Text(stringResource(R.string.kaithub_canvas_console))
             }
+        }
+        if (emptyPreview && !interrupted) {
+            Text(
+                text = stringResource(R.string.kaithub_canvas_empty_preview),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (interrupted) {
@@ -300,6 +309,10 @@ private fun CanvasResult(html: String, modifier: Modifier) {
                         onConsole = {
                             if (messages.size >= 80) messages.removeAt(0)
                             messages.add(it)
+                        },
+                        onEmptyPreview = {
+                            emptyPreview = true
+                            showConsole = true
                         },
                         onRendererLost = { interrupted = true },
                     )
