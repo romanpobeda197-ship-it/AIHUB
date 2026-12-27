@@ -14,17 +14,19 @@ fi
 
 core_dir=/opt/aihub/telegram-release
 container=kaithub-core-telegram
-files=(model_catalog.py model_gateway.py admin_api.py)
+files=(model_catalog.py model_gateway.py WorkExportSans.ttf WorkExportSans-LICENSE.txt work_documents.py admin_api.py)
 scratch=$(mktemp -d)
 rollback=0
 backup=""
 
 replace_file() {
-    local source="$1" destination="$2" temp
+    local source="$1" destination="$2" temp reference
+    reference="$destination"
+    if [[ ! -e "$reference" ]]; then reference="$core_dir/app/admin_api.py"; fi
     temp=$(mktemp "${destination}.new.XXXXXXXX") || return
     if cat "$source" > "$temp" &&
-       chmod --reference="$destination" "$temp" &&
-       chown --reference="$destination" "$temp" &&
+       chmod --reference="$reference" "$temp" &&
+       chown --reference="$reference" "$temp" &&
        mv -f "$temp" "$destination"; then
         return 0
     fi
@@ -40,7 +42,11 @@ cleanup() {
     if (( rollback )); then
         echo "Ошибка обновления. Восстанавливаю исходники из $backup." >&2
         for file in "${files[@]}"; do
-            replace_file "$backup/$file" "$core_dir/app/$file" || status=1
+            if [[ -f "$backup/$file" ]]; then
+                replace_file "$backup/$file" "$core_dir/app/$file" || status=1
+            else
+                rm -f -- "$core_dir/app/$file" || status=1
+            fi
         done
         docker restart "$container" >/dev/null || status=1
     fi
@@ -74,6 +80,9 @@ import sys
 live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
+    "work_documents.py": (None,),
+    "WorkExportSans.ttf": (None,),
+    "WorkExportSans-LICENSE.txt": (None,),
     "admin_api.py": (
         "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
         "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
@@ -94,12 +103,17 @@ def digest(contents):
 for name, versions in known.items():
     installed = live / name
     candidate = (staging / name).read_bytes()
-    if (installed.is_symlink() or not installed.is_file()
-            or digest(installed.read_bytes()) not in (*versions, digest(candidate))):
+    if installed.is_symlink():
+        raise SystemExit(f"Ожидался обычный файл: {name}")
+    current = digest(installed.read_bytes()) if installed.is_file() else None
+    if (installed.exists() and not installed.is_file()) or current not in (*versions, digest(candidate)):
         raise SystemExit(f"Незнакомая версия {name}. Обновление остановлено.")
-    compile(candidate, name, "exec")
+    if name.endswith(".py"):
+        compile(candidate, name, "exec")
 compile((staging / "configure_model_tiers.py").read_bytes(), "configure_model_tiers.py", "exec")
 PY
+
+docker exec "$container" python3 -c 'import docx, openpyxl, reportlab'
 
 if [[ "$mode" == --check ]]; then
     echo "Файлы Core проверены. Для обновления используй --apply."
@@ -113,7 +127,9 @@ fi
 
 backup=$(mktemp -d "$core_dir/backup-core-v05.XXXXXXXX")
 for file in "${files[@]}"; do
-    cp -p "$core_dir/app/$file" "$backup/$file"
+    if [[ -f "$core_dir/app/$file" ]]; then
+        cp -p "$core_dir/app/$file" "$backup/$file"
+    fi
 done
 # Read the snapshot from the same container process that created it.
 # The Docker archive API may not see files on a container's tmpfs mount.
@@ -161,7 +177,9 @@ import sqlite3
 import time
 
 import httpx
+import work_documents
 
+work_documents.find_pdf_font()
 uri = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
 base = "http://127.0.0.1:8090/api/v1"
 protected = ("me", "models", "admin/models")
@@ -171,6 +189,7 @@ with httpx.Client(timeout=2, trust_env=False) as client:
             with closing(sqlite3.connect(uri, uri=True)) as db:
                 db.execute("SELECT routing_role FROM model_catalog LIMIT 0")
                 db.execute("SELECT account_daily FROM model_chat_limits LIMIT 0")
+                db.execute("SELECT id FROM work_documents LIMIT 0")
             # BearerGate handles all three requests before any account or admin handler.
             statuses = {path: client.get(f"{base}/{path}").status_code for path in protected}
             # An empty exchange request reaches a public handler without creating a session.

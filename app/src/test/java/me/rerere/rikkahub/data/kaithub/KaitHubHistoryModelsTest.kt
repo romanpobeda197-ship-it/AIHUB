@@ -43,6 +43,32 @@ class KaitHubHistoryModelsTest {
     }
 
     @Test
+    fun workDocumentResultsSurviveHistoryWithoutToolArgumentsOrLocalPaths() {
+        val chatId = Uuid.random()
+        val document = UIMessagePart.Document(
+            WorkDocumentRef(chatId, Uuid.random()).url,
+            "Отчёт.pdf",
+            "application/pdf",
+        )
+        val toolOutput = UIMessagePart.Tool(
+            toolCallId = "test-call",
+            toolName = "create_work_document",
+            input = "{\"text\":\"raw tool arguments\"}",
+            output = listOf(document, UIMessagePart.Document("file:///private/one.pdf", "one.pdf")),
+        )
+        val message = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(toolOutput))
+        val chat = Conversation(id = chatId, assistantId = Uuid.random(), messageNodes = listOf(MessageNode.of(message)))
+        val snapshot = chat.toHistoryConversation()
+        assertTrue(snapshot.isPortable())
+        val encoded = historyJson.encodeToString(KaitHubHistoryConversation.serializer(), snapshot)
+        assertFalse(encoded.contains("/private/"))
+        assertFalse(encoded.contains("raw tool arguments"))
+        val restored = historyJson.decodeFromString(KaitHubHistoryConversation.serializer(), encoded)
+            .restore(null, Uuid.random())
+        assertEquals(document, restored.currentMessages.single().parts.single())
+    }
+
+    @Test
     fun anOfflineEditIsNotOverwrittenByAnotherSession() {
         assertEquals(HistoryIncoming.APPLY, reconcileHistory(null, null, "from-server"))
         assertEquals(HistoryIncoming.APPLY, reconcileHistory("base", "base", null))

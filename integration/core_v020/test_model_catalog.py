@@ -75,7 +75,7 @@ class ModelCatalogTest(unittest.TestCase):
         for who in ("a", "b"):
             empty = self.call(who, "GET", "/api/v1/models")
             self.assertEqual(empty.status_code, 200)
-            self.assertEqual(empty.json(), {"revision": 0, "default_id": None, "routing": True, "models": []})
+            self.assertEqual(empty.json(), {"revision": 0, "default_id": None, "routing": True, "models": [], "work_documents": True})
         self.assertEqual(self.call(None, "GET", "/api/v1/models").status_code, 401)
         self.assertEqual(self.call("mcp", "GET", "/api/v1/models").status_code, 403)
         self.assertEqual(self.call("a", "GET", "/api/v1/admin/models").status_code, 403)

@@ -287,11 +287,13 @@ class SettingsStore internal constructor(
         provider: ProviderSetting.OpenAI?,
         defaultId: Uuid?,
         fastId: Uuid? = null,
+        workDocumentsAvailable: Boolean = false,
     ) {
         awaitLoaded()
         synchronized(stateLock) {
             state.value = state.value.copy(
                 sharedChatProvider = provider, sharedChatDefaultId = defaultId, sharedChatFastId = fastId,
+                workDocumentsAvailable = workDocumentsAvailable,
             )
         }
     }

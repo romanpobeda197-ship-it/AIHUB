@@ -77,6 +77,7 @@ import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Video01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.kaithub.workDocumentRef
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.MessageNode
@@ -549,7 +550,9 @@ private fun MessagePartsBlock(
                     }
 
                     is UIMessagePart.Document -> {
-                        ChatMessageFileChip(
+                        if (part.workDocumentRef() != null) {
+                            WorkDocumentCard(part)
+                        } else ChatMessageFileChip(
                             text = part.fileName,
                             onClick = { context.openLocalFile(part.url) },
                             icon = {
@@ -589,6 +592,13 @@ private fun MessagePartsBlock(
             }
         }
     }
+
+    val directDocuments = parts.filterIsInstance<UIMessagePart.Document>().map { it.url }.toSet()
+    parts.filterIsInstance<UIMessagePart.Tool>()
+        .flatMap { it.output.filterIsInstance<UIMessagePart.Document>() }
+        .filter { it.url !in directDocuments && it.workDocumentRef() != null }
+        .distinctBy { it.url }
+        .forEach { document -> key(document.url) { WorkDocumentCard(document) } }
 
     // Annotations (always rendered at the end)
     if (annotations.isNotEmpty()) {

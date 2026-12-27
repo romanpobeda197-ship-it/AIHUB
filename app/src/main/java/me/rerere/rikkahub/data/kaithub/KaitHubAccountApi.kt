@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
@@ -258,6 +261,64 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw KaitHubHttpException(response.code)
             decode<T>(response, HISTORY_MAX_BODY_BYTES + 4096L)
+        }
+    }
+
+    internal suspend fun createWorkDocument(
+        session: KaitHubSession,
+        chatId: Uuid,
+        content: JsonObject,
+    ): WorkDocumentResult = workJson<WorkDocumentResult>(
+        workRoute(session, "chats/$chatId/documents").post(content.toString().toRequestBody(jsonMime)),
+    ).also { checkWorkDocument(chatId, it) }
+
+    internal suspend fun workDocument(session: KaitHubSession, ref: WorkDocumentRef): WorkDocumentResult =
+        workJson<WorkDocumentResult>(workRoute(session, "chats/${ref.chatId}/documents/${ref.id}")).also {
+            checkWorkDocument(ref.chatId, it)
+            if (it.id != ref.id || it.spec == null) throw IOException("Invalid document source")
+        }
+
+    internal suspend fun downloadWorkDocument(
+        session: KaitHubSession,
+        ref: WorkDocumentRef,
+        expectedMime: String,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        require(expectedMime in workDocumentTypes.values)
+        val route = "chats/${ref.chatId}/documents/${ref.id}/file"
+        client.newCall(workRoute(session, route).build()).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            if (response.header("Content-Type")?.substringBefore(';')?.trim() != expectedMime) {
+                throw IOException("Invalid document format")
+            }
+            val source = response.body?.source() ?: throw IOException("Missing document")
+            if (source.request(workExportBytes + 1)) throw IOException("Document too large")
+            source.readByteArray()
+        }
+    }
+
+    internal suspend fun calculateWorkExpression(session: KaitHubSession, content: JsonObject): String =
+        workJson<JsonObject>(
+            workRoute(session, "work/calculate").post(content.toString().toRequestBody(jsonMime)),
+        )["result"]?.jsonPrimitive?.contentOrNull ?: throw IOException("Missing calculation result")
+
+    private val jsonMime = "application/json".toMediaType()
+
+    private fun workRoute(session: KaitHubSession, path: String): Request.Builder {
+        require(session.server == core) { "Unexpected KaitHUB server" }
+        val url = core.newBuilder().addPathSegments("api/v1/$path").build()
+        return Request.Builder().url(url).header("Authorization", "Bearer ${session.token}")
+    }
+
+    private suspend inline fun <reified T> workJson(request: Request.Builder): T = withContext(Dispatchers.IO) {
+        client.newCall(request.build()).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            decode<T>(response, workSpecBytes)
+        }
+    }
+
+    private fun checkWorkDocument(chatId: Uuid, document: WorkDocumentResult) {
+        if (document.mime != workDocumentTypes[document.format] || document.asPart(chatId).workDocumentRef() == null) {
+            throw IOException("Invalid document details")
         }
     }
 

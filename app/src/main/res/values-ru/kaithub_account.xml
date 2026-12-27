@@ -46,4 +46,11 @@
   <string name="kaithub_github_token">Токен доступа GitHub (PAT)</string>
   <string name="kaithub_github_save_error">Не удалось сохранить подключение</string>
   <string name="kaithub_github_remove">Удалить токен</string>
+  <string name="kaithub_work_file_open">Открыть</string>
+  <string name="kaithub_work_file_download">Скачать</string>
+  <string name="kaithub_work_file_close">Закрыть</string>
+  <string name="kaithub_work_file_external">Открыть в другом приложении</string>
+  <string name="kaithub_work_file_previous">Назад</string>
+  <string name="kaithub_work_file_next">Дальше</string>
+  <string name="kaithub_work_file_error">Не удалось открыть документ</string>
 </resources>

@@ -136,6 +136,7 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd.takeIf { workMode },
+                workMode = workMode,
             ),
         )
     }

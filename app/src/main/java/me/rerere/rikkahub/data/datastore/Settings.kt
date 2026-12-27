@@ -63,6 +63,7 @@ data class Settings(
     @Transient val sharedChatProvider: ProviderSetting.OpenAI? = null,
     @Transient val sharedChatDefaultId: Uuid? = null,
     @Transient val sharedChatFastId: Uuid? = null,
+    @Transient val workDocumentsAvailable: Boolean = false,
     val assistants: List<Assistant> = DEFAULT_ASSISTANTS,
     val coreAutoMemorySince: Map<String, Long> = emptyMap(),
     val assistantTags: List<Tag> = emptyList(),

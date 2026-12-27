@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.kaithub.workDocumentRef
 import me.rerere.document.DocxParser
 import me.rerere.document.EpubParser
 import me.rerere.document.PdfParser
 import me.rerere.document.PptxParser
+import me.rerere.document.XlsxParser
 import java.io.File
 
 object DocumentAsPromptTransformer : InputMessageTransformer {
@@ -24,6 +26,14 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
                         val documents = filterIsInstance<UIMessagePart.Document>()
                         if (documents.isNotEmpty()) {
                             documents.forEach { document ->
+                                val saved = document.workDocumentRef()
+                                if (saved != null) {
+                                    add(0, UIMessagePart.Text(
+                                        "Work document ${document.fileName}. Document ID: ${saved.id}. " +
+                                            "Use read_work_document to retrieve the editable source if needed.",
+                                    ))
+                                    return@forEach
+                                }
                                 val content = readDocumentContent(document)
                                 val path = resolveWorkspacePath(document)
                                 val pathAttr = path?.let { " path=\"$it\"" } ?: ""
@@ -79,7 +89,8 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> parseDocxAsText(file)
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> parsePptxAsText(file)
                 "application/epub+zip" -> parseEpubAsText(file)
-                else -> file.readText()
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> XlsxParser.parse(file)
+                else -> if (document.fileName.endsWith(".xlsx", ignoreCase = true)) XlsxParser.parse(file) else file.readText()
             }
         }.getOrElse {
             "[ERROR, failed to read file: ${document.fileName}]"

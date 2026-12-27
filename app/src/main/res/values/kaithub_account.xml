@@ -46,4 +46,11 @@
   <string name="kaithub_github_token">Personal access token</string>
   <string name="kaithub_github_save_error">Could not save the connection</string>
   <string name="kaithub_github_remove">Remove token</string>
+  <string name="kaithub_work_file_open">Open</string>
+  <string name="kaithub_work_file_download">Download</string>
+  <string name="kaithub_work_file_close">Close</string>
+  <string name="kaithub_work_file_external">Open in another app</string>
+  <string name="kaithub_work_file_previous">Previous</string>
+  <string name="kaithub_work_file_next">Next</string>
+  <string name="kaithub_work_file_error">Unable to open the document</string>
 </resources>

@@ -100,17 +100,24 @@ internal fun Conversation.toHistoryConversation(): KaitHubHistoryConversation {
 // Archive visible conversation text. Provider/tool metadata and device paths cannot be replayed on another device.
 private fun UIMessage.portableHistoryMessage(): UIMessage? {
     if (role != MessageRole.USER && role != MessageRole.ASSISTANT) return null
-    val visible = parts.mapNotNull { part ->
+    val visible = parts.flatMap { part ->
         when (part) {
-            is UIMessagePart.Text -> UIMessagePart.Text(part.text)
+            is UIMessagePart.Text -> listOf(UIMessagePart.Text(part.text))
             is UIMessagePart.Document -> {
-                val fileName = part.fileName.substringAfterLast('/').substringAfterLast('\\')
-                UIMessagePart.Text("[Файл: $fileName]")
+                if (part.workDocumentRef() != null) {
+                    listOf(part.copy(metadata = null))
+                } else {
+                    val fileName = part.fileName.substringAfterLast('/').substringAfterLast('\\')
+                    listOf(UIMessagePart.Text("[Файл: $fileName]"))
+                }
             }
-            is UIMessagePart.Image -> UIMessagePart.Text("[Изображение]")
-            is UIMessagePart.Video -> UIMessagePart.Text("[Видео]")
-            is UIMessagePart.Audio -> UIMessagePart.Text("[Аудио]")
-            else -> null
+            is UIMessagePart.Tool -> part.output.filterIsInstance<UIMessagePart.Document>()
+                .filter { it.workDocumentRef() != null }
+                .map { it.copy(metadata = null) }
+            is UIMessagePart.Image -> listOf(UIMessagePart.Text("[Изображение]"))
+            is UIMessagePart.Video -> listOf(UIMessagePart.Text("[Видео]"))
+            is UIMessagePart.Audio -> listOf(UIMessagePart.Text("[Аудио]"))
+            else -> emptyList()
         }
     }
     if (visible.isEmpty()) return null

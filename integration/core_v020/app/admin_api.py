@@ -10,6 +10,7 @@ import model_catalog
 import model_gateway
 import tool_registry as registry
 import usage
+import work_documents
 
 
 def response(data, status=200):
@@ -27,6 +28,7 @@ def install_routes(mcp, connect, get_token):
         model_catalog.init_schema(db)
     model_gateway.install_routes(mcp, connect, get_token)
     chat_history.install_routes(mcp, connect, get_token)
+    work_documents.install_routes(mcp, connect, get_token)
 
     @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
     async def mcp_token(request):
@@ -154,7 +156,7 @@ def install_routes(mcp, connect, get_token):
                 return response({"error": "Unauthorized"}, 401)
             if user["scope"] != "account":
                 return response({"error": "Forbidden"}, 403)
-            return response(model_catalog.list_models(db))
+            return response(dict(model_catalog.list_models(db), work_documents=True))
 
     @mcp.custom_route("/api/v1/admin/models", methods=["GET"])
     async def admin_models(request):
