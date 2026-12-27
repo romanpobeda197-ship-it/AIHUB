@@ -95,6 +95,7 @@ import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.withKaitHubProfile
 import me.rerere.rikkahub.ui.context.Navigator
+import me.rerere.ui.components.Tooltip
 import me.rerere.ui.toast.ToastType
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
