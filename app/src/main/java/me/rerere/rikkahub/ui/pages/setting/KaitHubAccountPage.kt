@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.pages.setting
 
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.StringRes
 import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -142,15 +143,9 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                             )
                             if (inAccountGraph) {
                                 val phase = historyStatus?.takeIf { it.userId == accountProfile.account.userId }?.phase
-                                val detail = when (phase) {
-                                    null, KaitHubHistoryPhase.SYNCING -> R.string.kaithub_history_syncing
-                                    KaitHubHistoryPhase.CURRENT -> R.string.kaithub_history_current
-                                    KaitHubHistoryPhase.PENDING -> R.string.kaithub_history_pending
-                                    KaitHubHistoryPhase.OFFLINE -> R.string.kaithub_history_offline
-                                }
                                 item(
                                     headlineContent = { Text(stringResource(R.string.kaithub_history_title)) },
-                                    supportingContent = { Text(stringResource(detail)) },
+                                    supportingContent = { Text(stringResource(phase.historyStatusLabel())) },
                                 )
                                 switchItem(
                                     checked = autoMemory.isNotEmpty(),
@@ -212,4 +207,12 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
             }
         }
     }
+}
+
+@StringRes
+internal fun KaitHubHistoryPhase?.historyStatusLabel(): Int = when (this) {
+    null, KaitHubHistoryPhase.SYNCING -> R.string.kaithub_history_syncing
+    KaitHubHistoryPhase.CURRENT -> R.string.kaithub_history_current
+    KaitHubHistoryPhase.PENDING -> R.string.kaithub_history_pending
+    KaitHubHistoryPhase.OFFLINE -> R.string.kaithub_history_offline
 }

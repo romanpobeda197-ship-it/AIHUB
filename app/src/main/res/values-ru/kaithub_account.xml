@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="kaithub_settings_advanced">Расширенные настройки</string>
+  <string name="kaithub_settings_chat_model">Модель чата по умолчанию</string>
   <string name="kaithub_account_title">Личный кабинет KaitHUB</string>
   <string name="kaithub_account_telegram">Войти через Telegram</string>
   <string name="kaithub_account_waiting">Подтвердите вход в браузере и вернитесь в KaitHUB.</string>

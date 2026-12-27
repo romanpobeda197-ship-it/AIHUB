@@ -144,6 +144,7 @@ import me.rerere.rikkahub.ui.pages.setting.SettingMcpDetailPage
 import me.rerere.rikkahub.ui.pages.setting.SettingMcpPage
 import me.rerere.rikkahub.ui.pages.setting.SettingModelPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPage
+import me.rerere.rikkahub.ui.pages.setting.AdvancedSettingPage
 import me.rerere.rikkahub.ui.pages.setting.SettingProviderDetailPage
 import me.rerere.rikkahub.ui.pages.setting.SettingProviderPage
 import me.rerere.rikkahub.ui.pages.setting.SettingSearchDetailPage
@@ -549,6 +550,10 @@ class RouteActivity : ComponentActivity() {
                                 SettingPage(forAccount = forAccount)
                             }
 
+                            entry<Screen.SettingAdvanced> {
+                                AdvancedSettingPage(forAccount = forAccount)
+                            }
+
                             entry<Screen.KaitHubAccount> {
                                 KaitHubAccountPage()
                             }
@@ -825,6 +830,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Setting : Screen
+
+    @Serializable
+    data object SettingAdvanced : Screen
 
     @Serializable
     data object KaitHubAccount : Screen
