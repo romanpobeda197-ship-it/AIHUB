@@ -53,4 +53,20 @@
   <string name="kaithub_work_file_previous">Назад</string>
   <string name="kaithub_work_file_next">Дальше</string>
   <string name="kaithub_work_file_error">Не удалось открыть документ</string>
+  <string name="kaithub_canvas_open">Открыть Canvas</string>
+  <string name="kaithub_canvas_previous">Предыдущая версия</string>
+  <string name="kaithub_canvas_next">Следующая версия</string>
+  <string name="kaithub_canvas_ask">Попросить Кэт</string>
+  <string name="kaithub_canvas_result">Результат</string>
+  <string name="kaithub_canvas_code">Код</string>
+  <string name="kaithub_canvas_save_version">Сохранить версию</string>
+  <string name="kaithub_canvas_discard">Отменить правки</string>
+  <string name="kaithub_canvas_changes">Что изменить?</string>
+  <string name="kaithub_canvas_send">Отправить</string>
+  <string name="kaithub_canvas_restart">Перезапустить</string>
+  <string name="kaithub_canvas_console">Консоль</string>
+  <string name="kaithub_canvas_console_empty">Сообщений пока нет</string>
+  <string name="kaithub_canvas_interrupted">Предпросмотр остановился. Нажмите «Перезапустить».</string>
+  <string name="kaithub_canvas_save_error">Не удалось сохранить версию Canvas</string>
+  <string name="kaithub_canvas_size">Введите HTML объёмом до 48 КиБ.</string>
 </resources>

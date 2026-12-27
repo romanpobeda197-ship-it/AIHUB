@@ -53,4 +53,20 @@
   <string name="kaithub_work_file_previous">Previous</string>
   <string name="kaithub_work_file_next">Next</string>
   <string name="kaithub_work_file_error">Unable to open the document</string>
+  <string name="kaithub_canvas_open">Open Canvas</string>
+  <string name="kaithub_canvas_previous">Previous version</string>
+  <string name="kaithub_canvas_next">Next version</string>
+  <string name="kaithub_canvas_ask">Ask Cat</string>
+  <string name="kaithub_canvas_result">Result</string>
+  <string name="kaithub_canvas_code">Code</string>
+  <string name="kaithub_canvas_save_version">Save version</string>
+  <string name="kaithub_canvas_discard">Discard edits</string>
+  <string name="kaithub_canvas_changes">What should change?</string>
+  <string name="kaithub_canvas_send">Send</string>
+  <string name="kaithub_canvas_restart">Restart</string>
+  <string name="kaithub_canvas_console">Console</string>
+  <string name="kaithub_canvas_console_empty">No console messages</string>
+  <string name="kaithub_canvas_interrupted">Preview stopped. Press Restart to run it again.</string>
+  <string name="kaithub_canvas_save_error">Unable to save the Canvas version</string>
+  <string name="kaithub_canvas_size">Enter HTML up to 48 KiB.</string>
 </resources>

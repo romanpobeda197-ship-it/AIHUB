@@ -39,6 +39,7 @@ internal data class KaitHubModelCatalog(
     val revision: Long = 0,
     val routing: Boolean = false,
     @SerialName("work_documents") val workDocuments: Boolean = false,
+    @SerialName("work_canvas") val workCanvas: Boolean = false,
     @SerialName("daily_limits") val dailyLimits: KaitHubModelLimits? = null,
     @SerialName("daily_limit_caps") val dailyLimitCaps: KaitHubModelLimits? = null,
 ) {
@@ -162,7 +163,9 @@ internal class KaitHubSharedChat(
             val economy = catalog.models.firstOrNull { it.enabled && it.routingRole == "economy" }
             val fast = provider?.models?.firstOrNull { it.modelId == economy?.id } ?: default
             if (!closed.get()) {
-                settings.setSharedChatProvider(provider, (auto ?: default)?.id, fast?.id, catalog.workDocuments)
+                settings.setSharedChatProvider(
+                    provider, (auto ?: default)?.id, fast?.id, catalog.workDocuments, catalog.workCanvas,
+                )
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

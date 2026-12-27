@@ -21,6 +21,7 @@ from chat_history import account_transaction, checked_chat_id, response
 
 MIME_TYPES = {
     "txt": "text/plain",
+    "html": "text/html",
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -87,7 +88,7 @@ def prepare(data):
     kind = data.get("format")
     raw_name = data.get("name")
     if not isinstance(kind, str) or kind not in MIME_TYPES:
-        raise DocumentError("Use txt, pdf, docx or xlsx")
+        raise DocumentError("Use txt, pdf, docx, xlsx or html")
     if not isinstance(raw_name, str) or any(
         c in '/\\:*?"<>|' or ord(c) < 32 or ord(c) == 127 for c in raw_name
     ):
@@ -133,6 +134,8 @@ def prepare(data):
         text = data.get("text")
         if "sheets" in data or not isinstance(text, str) or not text.strip():
             raise DocumentError("Text is required")
+        if kind == "html" and len(text.encode("utf-8")) > 48 * 1024:
+            raise DocumentError("Canvas HTML must be at most 48 KiB", 413)
         if any(ord(c) < 32 and c not in "\r\n\t" for c in text):
             raise DocumentError("Text contains unsupported control characters")
         spec = {"text": text}
@@ -175,7 +178,7 @@ def find_pdf_font():
 
 
 def render_document(kind, spec):
-    if kind == "txt":
+    if kind in ("txt", "html"):
         return spec["text"].encode("utf-8")
     output = io.BytesIO()
     if kind == "xlsx":
@@ -293,10 +296,14 @@ def install_routes(mcp, connect, get_token):
                 existing = find_existing(db, user_id)
                 if existing:
                     return response(metadata(existing))
-                if previous is not None and not db.execute("""
-                    SELECT 1 FROM work_documents WHERE user_id = ? AND chat_id = ? AND id = ?
-                """, (user_id, chat_id, previous)).fetchone():
-                    return response({"error": "Previous version was not found"}, 404)
+                if previous is not None:
+                    parent = db.execute("""
+                        SELECT format FROM work_documents WHERE user_id = ? AND chat_id = ? AND id = ?
+                    """, (user_id, chat_id, previous)).fetchone()
+                    if parent is None:
+                        return response({"error": "Previous version was not found"}, 404)
+                    if (parent[0] == "html") != (kind == "html"):
+                        return response({"error": "Canvas revisions must stay in the same format"}, 400)
 
             try:
                 content = await to_thread.run_sync(render_document, kind, spec, limiter=limiter)
@@ -349,6 +356,13 @@ def install_routes(mcp, connect, get_token):
                 SELECT id, name, format, previous_id, {field}
                 FROM work_documents WHERE user_id = ? AND chat_id = ? AND id = ?
             """, (user_id, chat_id, document_id)).fetchone()
+            next_version = None
+            if row is not None and not include_content and row[2] == "html":
+                next_version = db.execute("""
+                    SELECT id FROM work_documents
+                    WHERE user_id = ? AND chat_id = ? AND previous_id = ? AND format = 'html'
+                    ORDER BY rowid DESC LIMIT 1
+                """, (user_id, chat_id, document_id)).fetchone()
         if row is None:
             return response({"error": "Document not found"}, 404)
         if include_content:
@@ -356,8 +370,10 @@ def install_routes(mcp, connect, get_token):
             return Response(row[4], media_type=MIME_TYPES[row[2]], headers={
                 "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                 "Content-Disposition": disposition,
+                "Content-Security-Policy": "sandbox; default-src 'none'",
             })
-        return response(dict(metadata(row), spec=json.loads(row[4])))
+        return response(dict(metadata(row), spec=json.loads(row[4]),
+                             next_id=next_version[0] if next_version else None))
 
     @mcp.custom_route("/api/v1/work/calculate", methods=["POST"])
     async def calculate_route(request):

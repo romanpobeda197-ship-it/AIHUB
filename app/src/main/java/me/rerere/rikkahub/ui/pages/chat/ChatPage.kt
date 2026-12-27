@@ -37,9 +37,11 @@ import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +66,8 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
@@ -78,6 +82,8 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
+import me.rerere.rikkahub.data.kaithub.workCanvasDocuments
+import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.isAwaitingToolApproval
@@ -93,7 +99,10 @@ import me.rerere.rikkahub.ui.components.ai.FilesPicker
 import me.rerere.rikkahub.ui.components.ai.SearchMode
 import me.rerere.rikkahub.ui.components.ai.completion.WorkspaceCompletionProvider
 import me.rerere.rikkahub.ui.components.ai.rememberChatAttachmentPickerActions
+import me.rerere.rikkahub.ui.components.canvas.LocalWorkCanvasOpener
+import me.rerere.rikkahub.ui.components.canvas.WorkCanvasDialog
 import me.rerere.rikkahub.ui.context.LocalChatDrawerStoreOwner
+import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
@@ -284,6 +293,22 @@ private fun ChatPageContent(
     val workspaceRepository: WorkspaceRepository = koinInject()
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
     val workMode = conversation.config?.workMode == true
+    val modelUnavailable = stringResource(R.string.model_list_select_model)
+    val signedIn = LocalKaitHubProfile.current != null
+    val generating = loadingJob != null
+    val latestCanvas = conversation.messageNodes.lastOrNull()?.currentMessage
+        ?.takeIf { it.role == MessageRole.ASSISTANT }
+        ?.workCanvasDocuments()?.lastOrNull()
+    var openCanvas by remember(conversation.id) { mutableStateOf<UIMessagePart.Document?>(null) }
+    var seenCanvasUrl by remember(conversation.id) { mutableStateOf(latestCanvas?.url) }
+    var wasGenerating by remember(conversation.id) { mutableStateOf(generating) }
+    LaunchedEffect(conversation.id, latestCanvas?.url, generating, workMode, signedIn) {
+        if (signedIn && workMode && latestCanvas != null && latestCanvas.url != seenCanvasUrl &&
+            latestCanvas.workCanvasRef()?.chatId == conversation.id && (generating || wasGenerating)
+        ) openCanvas = latestCanvas
+        seenCanvasUrl = latestCanvas?.url
+        wasGenerating = generating
+    }
 
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val selectionState = rememberChatSelectionState()
@@ -376,7 +401,6 @@ private fun ChatPageContent(
                         onDismiss = { showBackgroundTasks = false },
                     )
                 }
-                val modelUnavailable = stringResource(R.string.model_list_select_model)
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
@@ -447,7 +471,10 @@ private fun ChatPageContent(
             },
             containerColor = Color.Transparent,
         ) { innerPadding ->
-            Box(Modifier.fillMaxSize()) {
+            val canvasOpener: (UIMessagePart.Document) -> Unit = {
+                if (signedIn && it.workCanvasRef()?.chatId == conversation.id) openCanvas = it
+            }
+            CompositionLocalProvider(LocalWorkCanvasOpener provides canvasOpener) {
                 ChatList(
                     innerPadding = innerPadding,
                     conversation = conversation,
@@ -536,6 +563,30 @@ private fun ChatPageContent(
             onDismiss = { showDeleteConfirm = false },
             text = { Text(stringResource(R.string.chat_page_delete_conversation_confirm)) },
         )
+
+        val selectedCanvas = openCanvas
+        if (signedIn && selectedCanvas != null) {
+            key(selectedCanvas.url) {
+                WorkCanvasDialog(
+                    document = selectedCanvas,
+                    editable = workMode && setting.workCanvasAvailable && !generating &&
+                        !conversation.isAwaitingToolApproval,
+                    onDismiss = { openCanvas = null },
+                    onSaved = { asset ->
+                        vm.handleMessageSend(listOf(asset), answer = false)
+                    },
+                    onAsk = { asset, instructions ->
+                        if (currentChatModel == null) {
+                            toaster.show(modelUnavailable, type = ToastType.Error)
+                        } else {
+                            openCanvas = null
+                            chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
+                            vm.handleMessageSend(listOf(asset, UIMessagePart.Text(instructions)))
+                        }
+                    },
+                )
+            }
+        }
 
         if (showWorkConnections && workMode) {
             ChatWorkConnections(

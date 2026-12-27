@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.data.kaithub.workDocumentRef
 import me.rerere.document.DocxParser
 import me.rerere.document.EpubParser
@@ -28,9 +29,12 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
                             documents.forEach { document ->
                                 val saved = document.workDocumentRef()
                                 if (saved != null) {
+                                    val revisionHint = if (document.workCanvasRef() != null) {
+                                        " For requested changes, call create_work_canvas with this ID as previous_id."
+                                    } else ""
                                     add(0, UIMessagePart.Text(
                                         "Work document ${document.fileName}. Document ID: ${saved.id}. " +
-                                            "Use read_work_document to retrieve the editable source if needed.",
+                                            "Use read_work_document to retrieve the editable source if needed." + revisionHint,
                                     ))
                                     return@forEach
                                 }

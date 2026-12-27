@@ -7,11 +7,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
+import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import kotlin.uuid.Uuid
 
@@ -20,8 +22,12 @@ private const val toolPreviewCharacters = 12_000
 internal const val workExportBytes = 2 * 1024 * 1024L
 internal const val workSpecBytes = 160 * 1024L
 
+internal const val workCanvasMime = "text/html"
+internal const val workCanvasMaxBytes = 48 * 1024
+
 internal val workDocumentTypes = mapOf(
     "txt" to "text/plain",
+    "html" to workCanvasMime,
     "pdf" to "application/pdf",
     "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -42,6 +48,18 @@ internal fun UIMessagePart.Document.workDocumentRef(): WorkDocumentRef? {
         .getOrNull()?.takeIf { it.url == url }
 }
 
+internal fun UIMessagePart.Document.workCanvasRef(): WorkDocumentRef? =
+    if (mime == workCanvasMime) workDocumentRef() else null
+
+internal fun UIMessage.workCanvasDocuments(): List<UIMessagePart.Document> =
+    parts.flatMap { part ->
+        when (part) {
+            is UIMessagePart.Document -> listOf(part)
+            is UIMessagePart.Tool -> part.output.filterIsInstance<UIMessagePart.Document>()
+            else -> emptyList()
+        }
+    }.filter { it.workCanvasRef() != null }.distinctBy { it.url }
+
 @Serializable
 internal data class WorkDocumentResult(
     val id: Uuid,
@@ -49,6 +67,7 @@ internal data class WorkDocumentResult(
     val format: String,
     val mime: String,
     @SerialName("previous_id") val previousId: Uuid? = null,
+    @SerialName("next_id") val nextId: Uuid? = null,
     val spec: JsonObject? = null,
 ) {
     fun asPart(chatId: Uuid) = UIMessagePart.Document(WorkDocumentRef(chatId, id).url, name, mime)
@@ -63,7 +82,52 @@ class KaitHubWorkFiles internal constructor(
     internal suspend fun download(ref: WorkDocumentRef, expectedMime: String) =
         api.downloadWorkDocument(session, ref, expectedMime)
 
-    internal fun tools(chatId: Uuid): List<Tool> = listOf(
+    internal suspend fun saveCanvas(
+        chatId: Uuid,
+        title: String,
+        source: String,
+        previousId: Uuid?,
+    ): WorkDocumentResult {
+        require(source.isNotBlank() && source.encodeToByteArray().size <= workCanvasMaxBytes) {
+            "Canvas HTML must be nonempty and at most 48 KiB"
+        }
+        return api.createWorkDocument(session, chatId, buildJsonObject {
+            put("format", "html")
+            put("name", title)
+            put("text", source)
+            previousId?.let { put("previous_id", it.toString()) }
+        })
+    }
+
+    private fun canvasTool(chatId: Uuid) = Tool(
+        name = "create_work_canvas",
+        description = "Create an interactive Canvas artifact in this chat. " +
+            "For a web page, calculator, mini-app or a request to change one, use this tool. " +
+            "Provide one complete HTML page with CSS and JavaScript inline. No network, external libraries, " +
+            "storage, file access or eval. Make it responsive. To update an existing Canvas, read its source " +
+            "with read_work_document when needed and pass the existing version ID as previous_id.",
+        parameters = {
+            InputSchema.Obj(buildJsonObject {
+                put("name", field("string", "Canvas name, e.g. Calculator"))
+                put("html", field("string", "Complete standalone HTML with inline CSS and JavaScript"))
+                put("previous_id", field("string", "Version ID when revising an existing Canvas"))
+            }, required = listOf("name", "html"))
+        },
+        execute = { args ->
+            val input = args.jsonObject
+            val name = requireNotNull(input["name"]?.jsonPrimitive?.contentOrNull)
+            val source = requireNotNull(input["html"]?.jsonPrimitive?.contentOrNull)
+            val previous = input["previous_id"]?.jsonPrimitive?.contentOrNull?.let { Uuid.parse(it) }
+            val saved = saveCanvas(chatId, name, source, previous)
+            val version = saved.previousId?.let { " Previous version: $it." }.orEmpty()
+            listOf(
+                UIMessagePart.Text("Created Canvas ${saved.name}. Document ID: ${saved.id}.$version"),
+                saved.asPart(chatId),
+            )
+        },
+    )
+
+    internal fun tools(chatId: Uuid, canvasAvailable: Boolean): List<Tool> = listOf(
         Tool(
             name = "create_work_document",
             description = "Create a downloadable TXT, PDF, DOCX or XLSX in this chat. " +
@@ -75,7 +139,7 @@ class KaitHubWorkFiles internal constructor(
                     put("name", field("string", "Display file name"))
                     put("format", buildJsonObject {
                         put("type", "string")
-                        put("enum", JsonArray(workDocumentTypes.keys.map { JsonPrimitive(it) }))
+                        put("enum", JsonArray(workDocumentTypes.keys.filterNot { it == "html" }.map { JsonPrimitive(it) }))
                     })
                     put("text", field("string", "Complete text for TXT, PDF or DOCX"))
                     put("previous_id", field("string", "Document ID of the version being revised"))
@@ -108,18 +172,29 @@ class KaitHubWorkFiles internal constructor(
         ),
         Tool(
             name = "read_work_document",
-            description = "Read the editable source of a document previously created in this chat.",
+            description = "Read the editable source of a document or Canvas previously created in this chat. " +
+                "When a next_offset is returned, request another page before revising the file.",
             parameters = {
-                InputSchema.Obj(buildJsonObject { put("id", field("string", "Document ID")) }, listOf("id"))
+                InputSchema.Obj(buildJsonObject {
+                    put("id", field("string", "Document ID"))
+                    put("offset", field("integer", "Character offset from next_offset, defaults to 0"))
+                }, listOf("id"))
             },
             execute = { args ->
-                val id = Uuid.parse(requireNotNull(args.jsonObject["id"]?.jsonPrimitive?.contentOrNull))
+                val input = args.jsonObject
+                val id = Uuid.parse(requireNotNull(input["id"]?.jsonPrimitive?.contentOrNull))
                 val document = describe(WorkDocumentRef(chatId, id))
-                val spec = requireNotNull(document.spec).toString()
+                val spec = requireNotNull(document.spec)
+                val source = if (document.mime == workCanvasMime) {
+                    requireNotNull(spec["text"]?.jsonPrimitive?.contentOrNull)
+                } else spec.toString()
+                val offset = input["offset"]?.jsonPrimitive?.intOrNull ?: 0
+                require(offset in 0..source.length) { "Invalid source offset" }
+                val end = minOf(offset + toolPreviewCharacters, source.length)
                 listOf(UIMessagePart.Text(buildString {
-                    appendLine("Document ${document.name}, ID: ${document.id}")
-                    append(spec.take(toolPreviewCharacters))
-                    if (spec.length > toolPreviewCharacters) append("\n[Source preview truncated]")
+                    appendLine("Document ${document.name}, ID: ${document.id}, source characters $offset–$end")
+                    append(source.substring(offset, end))
+                    if (end < source.length) append("\nnext_offset: $end")
                 }))
             },
         ),
@@ -133,7 +208,7 @@ class KaitHubWorkFiles internal constructor(
             },
             execute = { args -> listOf(UIMessagePart.Text(api.calculateWorkExpression(session, args.jsonObject))) },
         ),
-    )
+    ) + if (canvasAvailable) listOf(canvasTool(chatId)) else emptyList()
 }
 
 private fun field(type: String, description: String) = buildJsonObject {

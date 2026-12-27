@@ -95,6 +95,30 @@ class WorkDocumentsTest(unittest.TestCase):
         self.assertEqual(book["Итоги"]["A4"].data_type, "f")
         self.assertEqual(book["Прочее"]["A1"].value, "Доход")
 
+    def test_canvas_versions_keep_html_and_link_both_directions(self):
+        v1 = {"name": "Калькулятор", "format": "html", "text": "<button>Посчитать</button>"}
+        first = self.call("a", "POST", self.base, json=v1)
+        self.assertEqual(first.status_code, 201)
+        first_id = first.json()["id"]
+        v2 = dict(v1, text="<button>Посчитать НДС</button>", previous_id=first_id)
+        second = self.call("a", "POST", self.base, json=v2)
+        self.assertEqual(second.status_code, 201)
+        second_id = second.json()["id"]
+
+        old_path = f"{self.base}/{first_id}"
+        new_path = f"{self.base}/{second_id}"
+        self.assertEqual(self.call("a", "GET", old_path).json()["next_id"], second_id)
+        self.assertEqual(self.call("a", "GET", new_path).json()["previous_id"], first_id)
+        self.assertEqual(self.call("a", "GET", old_path).json()["spec"]["text"], v1["text"])
+        self.assertEqual(self.call("a", "GET", new_path).json()["spec"]["text"], v2["text"])
+        self.assertEqual(self.call("b", "GET", new_path).status_code, 404)
+        self.assertEqual(self.call("a", "POST", self.base, json=dict(v2, format="txt")).status_code, 400)
+        self.assertEqual(self.call("a", "POST", self.base, json=dict(v1, text="x" * (49 * 1024))).status_code, 413)
+        download = self.call("a", "GET", new_path + "/file")
+        self.assertEqual(download.content, v2["text"].encode())
+        self.assertIn("attachment", download.headers["Content-Disposition"])
+        self.assertIn("sandbox", download.headers["Content-Security-Policy"])
+
     def test_formula_and_calculator_do_not_execute_remote_or_arbitrary_operations(self):
         for bad in (
             {"name": "../x", "format": "txt", "text": "text"},

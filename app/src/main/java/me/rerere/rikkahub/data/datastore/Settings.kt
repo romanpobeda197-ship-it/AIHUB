@@ -64,6 +64,7 @@ data class Settings(
     @Transient val sharedChatDefaultId: Uuid? = null,
     @Transient val sharedChatFastId: Uuid? = null,
     @Transient val workDocumentsAvailable: Boolean = false,
+    @Transient val workCanvasAvailable: Boolean = false,
     val assistants: List<Assistant> = DEFAULT_ASSISTANTS,
     val coreAutoMemorySince: Map<String, Long> = emptyMap(),
     val assistantTags: List<Tag> = emptyList(),

@@ -80,10 +80,11 @@ import sys
 live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
-    "work_documents.py": (None,),
+    "work_documents.py": (None, "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef"),
     "WorkExportSans.ttf": (None,),
     "WorkExportSans-LICENSE.txt": (None,),
     "admin_api.py": (
+        "d1053e3d2e4079a659f170f2bb0b636fc030f839a11758f504895f1953bf2368",
         "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
         "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
     ),

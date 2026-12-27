@@ -52,13 +52,19 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubWorkFiles
 import me.rerere.rikkahub.data.kaithub.WorkDocumentRef
+import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.data.kaithub.workDocumentRef
+import me.rerere.rikkahub.ui.components.canvas.WorkCanvasCard
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import org.koin.compose.koinInject
 import java.io.File
 
 @Composable
 internal fun WorkDocumentCard(document: UIMessagePart.Document) {
+    if (document.workCanvasRef() != null) {
+        WorkCanvasCard(document)
+        return
+    }
     val ref = document.workDocumentRef() ?: return
     val profile = LocalKaitHubProfile.current
     val files = if (profile != null) koinInject<KaitHubWorkFiles>() else null

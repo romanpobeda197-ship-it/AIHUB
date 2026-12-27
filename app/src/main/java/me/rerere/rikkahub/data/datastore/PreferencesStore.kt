@@ -288,12 +288,14 @@ class SettingsStore internal constructor(
         defaultId: Uuid?,
         fastId: Uuid? = null,
         workDocumentsAvailable: Boolean = false,
+        workCanvasAvailable: Boolean = false,
     ) {
         awaitLoaded()
         synchronized(stateLock) {
             state.value = state.value.copy(
                 sharedChatProvider = provider, sharedChatDefaultId = defaultId, sharedChatFastId = fastId,
                 workDocumentsAvailable = workDocumentsAvailable,
+                workCanvasAvailable = workCanvasAvailable,
             )
         }
     }
