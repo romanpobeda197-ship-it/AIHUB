@@ -13,6 +13,7 @@ import memory_manage as manage
 import tool_registry as registry
 import usage
 import admin_api
+import rhythm
 import telegram_auth
 
 DB = os.environ.get(
@@ -250,4 +251,4 @@ admin_api.install_routes(
 )
 telegram_auth.install_routes(mcp, connect)
 
-app = BearerGate(mcp.streamable_http_app())
+app = BearerGate(rhythm.install_worker(mcp.streamable_http_app(), connect))

@@ -310,6 +310,63 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             workRoute(session, "work/calculate").post(content.toString().toRequestBody(jsonMime)),
         )["result"]?.jsonPrimitive?.contentOrNull ?: throw IOException("Missing calculation result")
 
+    internal suspend fun checkRhythmAccess(session: KaitHubSession) {
+        rhythmJson<JsonObject>(workRoute(session, "rhythm/access"))
+    }
+
+    internal suspend fun rhythmBoard(session: KaitHubSession): RhythmBoard =
+        rhythmJson(workRoute(session, "rhythm"))
+
+    internal suspend fun planRhythm(session: KaitHubSession, instruction: String, zone: String): RhythmSpec =
+        rhythmJson(
+            workRoute(session, "rhythm/plan").post(
+                json.encodeToString(RhythmInstruction(instruction, zone)).toRequestBody(jsonMime),
+            ),
+            requester = rhythmPlanner,
+        )
+
+    internal suspend fun saveRhythm(session: KaitHubSession, id: Uuid, spec: RhythmSpec) {
+        rhythmJson<JsonObject>(
+            workRoute(session, "rhythm/tasks/$id").put(json.encodeToString(spec).toRequestBody(jsonMime)),
+        )
+    }
+
+    internal suspend fun rhythmEvents(session: KaitHubSession, after: Long): RhythmEvents {
+        val url = core.newBuilder().addPathSegments("api/v1/rhythm/events")
+            .addQueryParameter("after", after.toString()).build()
+        return rhythmJson(workRoute(session, "rhythm/events").url(url))
+    }
+
+    internal suspend fun rhythmImage(session: KaitHubSession, runId: Uuid, index: Int): ByteArray =
+        withContext(Dispatchers.IO) {
+            require(index in 0..3)
+            val request = workRoute(session, "rhythm/runs/$runId/images/$index").build()
+            client.newCall(request).await().use { response ->
+                if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+                val responseBody = response.body ?: throw IOException("Missing Rhythm image")
+                if (responseBody.contentType()?.toString() != "image/webp") throw IOException("Invalid Rhythm image")
+                val source = responseBody.source()
+                if (source.request(2L * 1024 * 1024 + 1)) throw IOException("Rhythm image too large")
+                source.readByteArray()
+            }
+        }
+
+    private val rhythmPlanner by lazy { client.newBuilder()
+        .callTimeout(100, TimeUnit.SECONDS)
+        .readTimeout(95, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build() }
+
+    private suspend inline fun <reified T> rhythmJson(
+        request: Request.Builder,
+        requester: OkHttpClient = client,
+    ): T = withContext(Dispatchers.IO) {
+        requester.newCall(request.build()).await().use { response ->
+            if (!response.isSuccessful) throw KaitHubHttpException(response.code)
+            decode<T>(response, 1024 * 1024L)
+        }
+    }
+
     private val jsonMime = "application/json".toMediaType()
 
     private fun workRoute(session: KaitHubSession, path: String): Request.Builder {

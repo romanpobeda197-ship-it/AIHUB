@@ -39,11 +39,15 @@ class GatewayError(Exception):
 
 
 def provider_key():
-    key = os.environ.get("TEAMOROUTER_API_KEY", "").strip()
+    return configured_key("TEAMOROUTER_API_KEY", KEY_FILE)
+
+
+def configured_key(environment_name, secret_file):
+    key = os.environ.get(environment_name, "").strip()
     if key:
         return key
     try:
-        fd = os.open(KEY_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(secret_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "r", encoding="ascii") as secret:
             info = os.fstat(secret.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:

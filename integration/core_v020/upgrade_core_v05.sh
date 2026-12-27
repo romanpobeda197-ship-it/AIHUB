@@ -14,7 +14,7 @@ fi
 
 core_dir=/opt/aihub/telegram-release
 container=kaithub-core-telegram
-files=(model_catalog.py model_gateway.py usage.py WorkExportSans.ttf WorkExportSans-LICENSE.txt work_documents.py admin_api.py)
+files=(model_catalog.py model_gateway.py usage.py WorkExportSans.ttf WorkExportSans-LICENSE.txt work_documents.py admin_api.py rhythm.py rhythm_providers.py server_v020.py)
 scratch=$(mktemp -d)
 rollback=0
 backup=""
@@ -66,7 +66,7 @@ if [[ "$mode" == --apply ]]; then
 fi
 docker exec "$container" python3 -c 'import httpx, starlette.responses'
 
-for file in "${files[@]}" server_v020.py configure_model_tiers.py; do
+for file in "${files[@]}" configure_model_tiers.py; do
     curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 \
         "https://raw.githubusercontent.com/romanpobeda197-ship-it/AIHUB/$revision/integration/core_v020/app/$file" \
         -o "$scratch/$file"
@@ -80,6 +80,8 @@ import sys
 live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
+    "rhythm.py": (None,),
+    "rhythm_providers.py": (None,),
     "work_documents.py": (
         None,
         "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef",
@@ -89,6 +91,7 @@ known = {
     "WorkExportSans-LICENSE.txt": (None,),
     "usage.py": ("ff8d57ef191d1c5b7bdf24acbdd9de6f974c238be9d163c13b70c8c78d00cc47",),
     "admin_api.py": (
+        "1aa88383334e50a80cad662bf87d6107e8bb99d81667964947129c858ee1ccfe",
         "d1053e3d2e4079a659f170f2bb0b636fc030f839a11758f504895f1953bf2368",
         "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
         "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
@@ -102,6 +105,7 @@ known = {
         "ed4d7c54ca1f09e5a05cc7061705a579f9a02de1c130b32315007afbadfacf41",
     ),
     "model_gateway.py": (
+        "23546abfa37ef6bcb2b5c1124949caa38c7af99aedfba259e3948e9872c3e3cb",
         "9082ee54c383b10854b6a5f683ee477878010ab7cac1908f09b0e700b0f785ab",
         "c06c2f799806aa54d3ecfa552076c5d24d164499cf3e0c5fa016c359a5d96594",
         "fd9bedfaf8aee6b99da14280b981b21cce2ee2d5543fb849ba73e6bdfce0b5f0",
@@ -194,7 +198,7 @@ import work_documents
 work_documents.find_pdf_font()
 uri = Path(os.environ.get("AIHUB_DB", "/data/memory-v020-test.db")).resolve().as_uri() + "?mode=ro"
 base = "http://127.0.0.1:8090/api/v1"
-protected = ("me", "models", "admin/models")
+protected = ("me", "models", "admin/models", "rhythm")
 with httpx.Client(timeout=2, trust_env=False) as client:
     for _ in range(12):
         try:
@@ -202,6 +206,7 @@ with httpx.Client(timeout=2, trust_env=False) as client:
                 db.execute("SELECT routing_role FROM model_catalog LIMIT 0")
                 db.execute("SELECT status FROM usage_logs LIMIT 0")
                 db.execute("SELECT id FROM work_documents LIMIT 0")
+                db.execute("SELECT id FROM rhythm_tasks LIMIT 0")
             # BearerGate handles all three requests before any account or admin handler.
             statuses = {path: client.get(f"{base}/{path}").status_code for path in protected}
             # An empty exchange request reaches a public handler without creating a session.

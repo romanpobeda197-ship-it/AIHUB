@@ -9,6 +9,8 @@ import me.rerere.rikkahub.data.datastore.findChatModelById
 import me.rerere.rikkahub.data.datastore.resolveChatModel
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.data.kaithub.HYDROGEN_MODEL_ID
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_AUTO_MODEL
 import me.rerere.rikkahub.data.kaithub.effectiveReasoningLevel
 import kotlin.uuid.Uuid
@@ -119,7 +121,10 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
 
 /** 会话使用的聊天模型；会话开始后内置搜索以会话上固定的开关为准。 */
 fun Settings.getChatModelOf(conversation: Conversation): Model? {
-    val assistantModel = resolveChatModel(getStoredAssistantOf(conversation).chatModelId)
+    val rhythmModel = if (conversation.id == rhythmChatId) {
+        sharedChatProvider?.models?.firstOrNull { it.modelId == HYDROGEN_MODEL_ID }
+    } else null
+    val assistantModel = rhythmModel ?: resolveChatModel(getStoredAssistantOf(conversation).chatModelId)
     val config = conversation.config ?: return assistantModel
     // 固定的模型被删除后退回助手当前的模型，内置搜索也跟随该模型自身的开关
     val model = findChatModelById(config.chatModelId)

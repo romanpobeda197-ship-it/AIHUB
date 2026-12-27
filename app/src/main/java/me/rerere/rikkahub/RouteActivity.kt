@@ -110,8 +110,8 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantRequestPage
 import me.rerere.rikkahub.ui.pages.backup.BackupPage
 import me.rerere.rikkahub.ui.pages.chat.ChatPage
 import me.rerere.rikkahub.ui.pages.chat.KaitHubStudioPage
-import me.rerere.rikkahub.ui.pages.chat.KaitHubTab
-import me.rerere.rikkahub.ui.pages.chat.rhythmChatId
+import me.rerere.rikkahub.ui.pages.chat.RhythmHome
+import me.rerere.rikkahub.ui.pages.chat.RhythmTasksPage
 import me.rerere.rikkahub.ui.pages.debug.DebugPage
 import me.rerere.rikkahub.ui.pages.extensions.ExtensionsPage
 import me.rerere.rikkahub.ui.pages.extensions.PromptPage
@@ -182,6 +182,8 @@ fun conversationIntent(context: Context, conversationId: String): Intent =
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putExtra(EXTRA_CONVERSATION_ID, conversationId)
     }
+
+internal const val ACTION_RHYTHM_TASKS = "pro.nrtstudio.kaithub.RHYTHM_TASKS"
 
 class RouteActivity : ComponentActivity() {
     private val okHttpClient by inject<OkHttpClient>()
@@ -342,6 +344,7 @@ class RouteActivity : ComponentActivity() {
         }
         val destination = when (intent.action) {
             ACTION_TRANSLATE -> Screen.Translator
+            ACTION_RHYTHM_TASKS -> Screen.RhythmTasks()
             ACTION_MEDIA_CREATION -> {
                 openMediaCreation?.invoke()
                 null
@@ -491,7 +494,11 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.Rhythm> {
-                                ChatPage(id = rhythmChatId, text = null, files = emptyList(), tab = KaitHubTab.RHYTHM)
+                                RhythmHome()
+                            }
+
+                            entry<Screen.RhythmTasks> { key ->
+                                RhythmTasksPage(initialInstruction = key.instruction.orEmpty())
                             }
 
                             entry<Screen.Studio> {
@@ -803,6 +810,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Rhythm : Screen
+
+    @Serializable
+    data class RhythmTasks(val instruction: String? = null) : Screen
 
     @Serializable
     data object Studio : Screen

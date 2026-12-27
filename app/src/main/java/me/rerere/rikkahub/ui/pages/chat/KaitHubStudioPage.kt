@@ -147,7 +147,7 @@ internal fun KaitHubStudioPage() {
                                     ))
                                 }
                             }
-                            StudioSection.PLANS -> navigator.showPrimaryTab(Screen.Rhythm)
+                            StudioSection.PLANS -> navigator.navigate(Screen.RhythmTasks())
                             StudioSection.TASKS -> showTasks = true
                             StudioSection.HISTORY -> navigator.navigate(Screen.History)
                         }

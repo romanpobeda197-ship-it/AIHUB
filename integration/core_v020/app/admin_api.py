@@ -8,6 +8,7 @@ import auth
 import chat_history
 import model_catalog
 import model_gateway
+import rhythm
 import tool_registry as registry
 import usage
 import work_documents
@@ -29,6 +30,7 @@ def install_routes(mcp, connect, get_token):
     model_gateway.install_routes(mcp, connect, get_token)
     chat_history.install_routes(mcp, connect, get_token)
     work_documents.install_routes(mcp, connect, get_token)
+    rhythm.install_routes(mcp, connect, get_token)
 
     @mcp.custom_route("/api/v1/auth/mcp-token", methods=["POST"])
     async def mcp_token(request):

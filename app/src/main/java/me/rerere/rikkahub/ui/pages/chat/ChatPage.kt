@@ -17,6 +17,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -78,6 +79,7 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -387,7 +389,7 @@ private fun ChatPageContent(
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
-                    onShowBackgroundTasks = { showBackgroundTasks = true },
+                    onShowBackgroundTasks = { navController.navigate(Screen.RhythmTasks()) },
                     onShowOverview = {
                         selectionState.selecting = false
                         previewMode = true
@@ -477,6 +479,16 @@ private fun ChatPageContent(
                         showFilesSheet = true
                     },
                     aboveInput = {
+                        if (!previewMode && tab == KaitHubTab.RHYTHM) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val instruction = inputState.textContent.text.toString().trim().take(2000)
+                                    navController.navigate(Screen.RhythmTasks(instruction.takeIf { it.isNotBlank() }))
+                                },
+                                label = { Text(stringResource(R.string.kaithub_rhythm_plan)) },
+                            )
+                        }
                         if (!previewMode) {
                             ChatModeChooser(
                                 workMode = workMode,
@@ -801,7 +813,7 @@ private fun TopBar(
             ) {
                 if (rhythm) {
                     IconButton(onClick = onShowBackgroundTasks) {
-                        Icon(HugeIcons.Clock01, stringResource(R.string.kaithub_studio_tasks))
+                        Icon(HugeIcons.Clock01, stringResource(R.string.kaithub_rhythm_tasks))
                     }
                 } else {
                     IconButton(onClick = onNewChat) {

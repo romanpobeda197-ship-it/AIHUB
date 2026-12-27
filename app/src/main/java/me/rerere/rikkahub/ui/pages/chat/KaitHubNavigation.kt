@@ -27,9 +27,6 @@ import me.rerere.hugeicons.stroke.GridView
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
-import kotlin.uuid.Uuid
-
-internal val rhythmChatId = Uuid.parse("8bdf7c17-3775-450a-894a-cfa7a7f3233d")
 
 internal enum class KaitHubTab(val label: Int, val icon: ImageVector, val route: Screen?) {
     CHAT(R.string.kaithub_mode_chat, HugeIcons.BubbleChat, null),
