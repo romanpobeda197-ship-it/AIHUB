@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigation3.runtime.NavKey
 import me.rerere.rikkahub.Screen
+import kotlin.uuid.Uuid
 
 class Navigator(private val backStack: MutableList<NavKey>) {
     fun navigate(screen: Screen, builder: NavigateOptionsBuilder.() -> Unit = {}) {
@@ -34,6 +35,19 @@ class Navigator(private val backStack: MutableList<NavKey>) {
 
     fun popBackStack() {
         if (backStack.size > 1) backStack.removeLastOrNull()
+    }
+
+    internal fun showPrimaryTab(destination: Screen?) {
+        val chat = backStack.filterIsInstance<Screen.Chat>().lastOrNull()
+        if (chat == null) {
+            clearAndNavigate(Screen.Chat(Uuid.random().toString()))
+        } else {
+            navigate(chat) {
+                popUpTo(chat)
+                launchSingleTop = true
+            }
+        }
+        if (destination != null) navigate(destination) { launchSingleTop = true }
     }
 }
 

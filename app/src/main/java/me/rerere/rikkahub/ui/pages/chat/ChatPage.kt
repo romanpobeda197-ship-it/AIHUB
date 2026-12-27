@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.components.RikkaConfirmDialog
 import me.rerere.ui.toast.ToastType
@@ -71,6 +70,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
@@ -117,7 +117,14 @@ import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 
 @Composable
-fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+internal fun ChatPage(
+    id: Uuid,
+    text: String?,
+    files: List<Uri>,
+    nodeId: Uuid? = null,
+    tab: KaitHubTab = KaitHubTab.CHAT,
+    startInWork: Boolean = false,
+) {
     val vm: ChatVM = koinViewModel(
         parameters = {
             parametersOf(id.toString())
@@ -177,8 +184,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     val inputState = vm.inputState
 
     // 处理传入的 files 和 text 参数，和草稿的先后由 VM 决定
-    LaunchedEffect(files, text) {
-        vm.applyIncomingContent(files, text?.base64Decode())
+    LaunchedEffect(files, text, startInWork) {
+        vm.applyIncomingContent(files, text?.base64Decode(), startInWork)
     }
 
     val chatListState = rememberLazyListState()
@@ -205,7 +212,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                         current = conversation,
                         vm = vm,
                         drawerVm = drawerVm,
-                        settings = setting
+                        settings = setting,
+                        tab = tab,
                     )
                 }
             ) {
@@ -223,6 +231,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = true,
+                    tab = tab,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
@@ -239,7 +248,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                         current = conversation,
                         vm = vm,
                         drawerVm = drawerVm,
-                        settings = setting
+                        settings = setting,
+                        tab = tab,
                     )
                 }
             ) {
@@ -257,6 +267,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = false,
+                    tab = tab,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
@@ -277,6 +288,7 @@ private fun ChatPageContent(
     processingStatus: String? = null,
     setting: Settings,
     bigScreen: Boolean,
+    tab: KaitHubTab,
     conversation: Conversation,
     drawerState: DrawerState,
     navController: Navigator,
@@ -316,6 +328,7 @@ private fun ChatPageContent(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     var showFilesSheet by remember { mutableStateOf(false) }
+    var showBackgroundTasks by remember { mutableStateOf(false) }
     var showWorkConnections by remember(conversation.id) { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
@@ -363,16 +376,17 @@ private fun ChatPageContent(
             topBar = {
                 TopBar(
                     settings = setting,
-                    assistant = assistant,
                     chatModel = currentChatModel,
                     conversation = conversation,
                     bigScreen = bigScreen,
                     drawerState = drawerState,
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
+                    rhythm = tab == KaitHubTab.RHYTHM,
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
+                    onShowBackgroundTasks = { showBackgroundTasks = true },
                     onShowOverview = {
                         selectionState.selecting = false
                         previewMode = true
@@ -394,13 +408,16 @@ private fun ChatPageContent(
                 val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                 val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                 val backgroundTasks by vm.backgroundTasks.collectAsStateWithLifecycle()
-                var showBackgroundTasks by remember { mutableStateOf(false) }
                 if (showBackgroundTasks) {
-                    BackgroundTasksSheet(
-                        tasks = backgroundTasks,
-                        onStop = vm::stopBackgroundTask,
-                        onDismiss = { showBackgroundTasks = false },
-                    )
+                    if (tab == KaitHubTab.RHYTHM) {
+                        KaitHubBackgroundTasks(onDismiss = { showBackgroundTasks = false })
+                    } else {
+                        BackgroundTasksSheet(
+                            tasks = backgroundTasks,
+                            onStop = vm::stopBackgroundTask,
+                            onDismiss = { showBackgroundTasks = false },
+                        )
+                    }
                 }
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
@@ -468,6 +485,9 @@ private fun ChatPageContent(
                             )
                         }
                     },
+                    belowInput = { KaitHubNavigation(tab) },
+                    placeholder = if (tab == KaitHubTab.RHYTHM) R.string.kaithub_rhythm_prompt
+                        else R.string.chat_input_placeholder,
                 )
             },
             containerColor = Color.Transparent,
@@ -690,14 +710,15 @@ private fun ChatFilesPickerSheet(
 @Composable
 private fun TopBar(
     settings: Settings,
-    assistant: Assistant,
     chatModel: Model?,
     conversation: Conversation,
     drawerState: DrawerState,
     bigScreen: Boolean,
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
+    rhythm: Boolean,
     onNewChat: () -> Unit,
+    onShowBackgroundTasks: () -> Unit,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -742,27 +763,29 @@ private fun TopBar(
                 color = Color.Transparent,
             ) {
                 Column {
-                    val provider = chatModel?.findProvider(providers = settings.chatProviders, checkOverwrite = false)
                     Text(
-                        text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
+                        text = if (rhythm) {
+                            stringResource(R.string.kaithub_nav_rhythm)
+                        } else {
+                            conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) }
+                        },
                         maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (chatModel != null && provider != null) {
+                    if (rhythm || chatModel != null) {
                         val mode = if (conversation.config?.workMode == true) {
                             stringResource(R.string.kaithub_mode_work) + " · "
                         } else {
                             ""
                         }
                         Text(
-                            text = "$mode${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
+                            text = if (rhythm) stringResource(R.string.kaithub_rhythm_caption)
+                                else "$mode${chatModel?.displayName.orEmpty()}",
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             color = LocalContentColor.current.copy(0.65f),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
-                            )
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                 }
@@ -775,12 +798,14 @@ private fun TopBar(
                 showBackground = showCapsuleBackground,
                 modifier = Modifier.padding(start = 4.dp, end = 8.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        onNewChat()
+                if (rhythm) {
+                    IconButton(onClick = onShowBackgroundTasks) {
+                        Icon(HugeIcons.Clock01, stringResource(R.string.kaithub_studio_tasks))
                     }
-                ) {
-                    Icon(HugeIcons.MessageAdd01, "New Message")
+                } else {
+                    IconButton(onClick = onNewChat) {
+                        Icon(HugeIcons.MessageAdd01, stringResource(R.string.chat_page_new_chat))
+                    }
                 }
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),

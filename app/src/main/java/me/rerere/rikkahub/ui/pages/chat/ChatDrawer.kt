@@ -105,12 +105,13 @@ import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
 @Composable
-fun ChatDrawerContent(
+internal fun ChatDrawerContent(
     navController: Navigator,
     vm: ChatVM,
     drawerVm: ChatDrawerVM,
     settings: Settings,
     current: Conversation,
+    tab: KaitHubTab,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -182,6 +183,7 @@ fun ChatDrawerContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KaitHubAccountButton(navController, signedIn = account != null)
+            KaitHubNavigation(tab, Modifier.padding(horizontal = 8.dp))
             if (!LocalKaitHubAccountChat.current) {
                 BackupReminderCard(
                     settings = settings,

@@ -143,7 +143,9 @@ class ChatVM(
         launchDraftSync()
 
         // 记住对话ID, 方便下次启动恢复
-        if (rememberGuestConversation) context.writeStringPreference("lastConversationId", _conversationId.toString())
+        if (rememberGuestConversation && _conversationId != rhythmChatId) {
+            context.writeStringPreference("lastConversationId", _conversationId.toString())
+        }
     }
 
     override fun onCleared() {
@@ -171,12 +173,15 @@ class ChatVM(
      * 分享/快捷方式带进来的文字和文件。每个 VM 只处理一次，避免旋转屏幕时重复填入；
      * 已经恢复出草稿时以草稿为准：进程被杀后重建页面，路由参数还在，但用户在草稿里可能已经改过了。
      */
-    fun applyIncomingContent(files: List<Uri>, text: String?) {
+    fun applyIncomingContent(files: List<Uri>, text: String?, startInWork: Boolean = false) {
         if (incomingContentHandled) return
         incomingContentHandled = true
-        if (files.isEmpty() && text.isNullOrEmpty()) return
+        if (files.isEmpty() && text.isNullOrEmpty() && !startInWork) return
         viewModelScope.launch {
             if (draftRestored.await()) return@launch
+            if (startInWork && conversation.value.messageNodes.isEmpty()) {
+                chatService.updateChatWorkMode(_conversationId, enabled = true)
+            }
             if (files.isNotEmpty()) {
                 inputState.messageContent = withContext(Dispatchers.IO) { createIncomingParts(files) }
             }
@@ -210,7 +215,7 @@ class ChatVM(
         if (!draftRestored.isCompleted) return
         val draft = inputState.toDraft()
         // 没落库的新会话只有“启动时打开上次的会话”才回得去
-        val reachable = chatService.isConversationPersisted(_conversationId) ||
+        val reachable = _conversationId == rhythmChatId || chatService.isConversationPersisted(_conversationId) ||
             (
                 rememberGuestConversation && !context.readBooleanPreference("create_new_conversation_on_start", true) &&
                     context.readStringPreference("lastConversationId") == _conversationId.toString()

@@ -101,4 +101,19 @@
   <string name="kaithub_rate_used">Использовано %1$d из %2$d вызовов.</string>
   <string name="kaithub_rate_reset">Сброс лимита: %1$s.</string>
   <string name="kaithub_rate_retry">Повторите через %1$d сек.</string>
+  <string name="kaithub_nav_rhythm">Ритм</string>
+  <string name="kaithub_nav_studio">Студия</string>
+  <string name="kaithub_rhythm_prompt">Что запланируем?</string>
+  <string name="kaithub_rhythm_caption">Планы и идеи</string>
+  <string name="kaithub_studio_projects">Проекты</string>
+  <string name="kaithub_studio_terminal">Терминал</string>
+  <string name="kaithub_studio_plugins">Плагины MCP</string>
+  <string name="kaithub_studio_media">Медиа</string>
+  <string name="kaithub_studio_sites">Сайты</string>
+  <string name="kaithub_studio_plans">Планы</string>
+  <string name="kaithub_studio_tasks">Фоновые задачи</string>
+  <string name="kaithub_studio_site_prompt">Создай прототип сайта в Canvas. Описание сайта:</string>
+  <string name="kaithub_studio_find">Найти инструмент</string>
+  <string name="kaithub_studio_no_matches">Ничего не найдено</string>
+  <string name="kaithub_studio_terminal_empty">Включите терминал в локальном проекте или добавьте проект с SSH.</string>
 </resources>

@@ -101,4 +101,19 @@
   <string name="kaithub_rate_used">Requests used: %1$d of %2$d.</string>
   <string name="kaithub_rate_reset">Reset: %1$s.</string>
   <string name="kaithub_rate_retry">Wait %1$d seconds before trying again.</string>
+  <string name="kaithub_nav_rhythm">Rhythm</string>
+  <string name="kaithub_nav_studio">Studio</string>
+  <string name="kaithub_rhythm_prompt">What should we plan?</string>
+  <string name="kaithub_rhythm_caption">Plans and ideas</string>
+  <string name="kaithub_studio_projects">Projects</string>
+  <string name="kaithub_studio_terminal">Terminal</string>
+  <string name="kaithub_studio_plugins">MCP plugins</string>
+  <string name="kaithub_studio_media">Media</string>
+  <string name="kaithub_studio_sites">Sites</string>
+  <string name="kaithub_studio_plans">Plans</string>
+  <string name="kaithub_studio_tasks">Background tasks</string>
+  <string name="kaithub_studio_site_prompt">Create a site prototype in Canvas. Site brief:</string>
+  <string name="kaithub_studio_find">Find a tool</string>
+  <string name="kaithub_studio_no_matches">No matching tools</string>
+  <string name="kaithub_studio_terminal_empty">Enable the local terminal in a project or add an SSH project.</string>
 </resources>

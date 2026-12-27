@@ -109,6 +109,9 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantPromptPage
 import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantRequestPage
 import me.rerere.rikkahub.ui.pages.backup.BackupPage
 import me.rerere.rikkahub.ui.pages.chat.ChatPage
+import me.rerere.rikkahub.ui.pages.chat.KaitHubStudioPage
+import me.rerere.rikkahub.ui.pages.chat.KaitHubTab
+import me.rerere.rikkahub.ui.pages.chat.rhythmChatId
 import me.rerere.rikkahub.ui.pages.debug.DebugPage
 import me.rerere.rikkahub.ui.pages.extensions.ExtensionsPage
 import me.rerere.rikkahub.ui.pages.extensions.PromptPage
@@ -481,8 +484,17 @@ class RouteActivity : ComponentActivity() {
                                     id = Uuid.parse(key.id),
                                     text = key.text,
                                     files = key.files.map { it.toUri() },
-                                    nodeId = key.nodeId?.let { Uuid.parse(it) }
+                                    nodeId = key.nodeId?.let { Uuid.parse(it) },
+                                    startInWork = key.startInWork,
                                 )
+                            }
+
+                            entry<Screen.Rhythm> {
+                                ChatPage(id = rhythmChatId, text = null, files = emptyList(), tab = KaitHubTab.RHYTHM)
+                            }
+
+                            entry<Screen.Studio> {
+                                KaitHubStudioPage()
                             }
 
                             entry<Screen.ShareHandler> { key ->
@@ -780,8 +792,15 @@ sealed interface Screen : NavKey {
         val id: String,
         val text: String? = null,
         val files: List<String> = emptyList(),
-        val nodeId: String? = null
+        val nodeId: String? = null,
+        val startInWork: Boolean = false,
     ) : Screen
+
+    @Serializable
+    data object Rhythm : Screen
+
+    @Serializable
+    data object Studio : Screen
 
     @Serializable
     data class ShareHandler(val text: String, val streamUri: String? = null) : Screen

@@ -68,6 +68,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -155,6 +156,8 @@ fun ChatInput(
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
     aboveInput: @Composable () -> Unit = {},
+    belowInput: @Composable () -> Unit = {},
+    placeholder: Int = R.string.chat_input_placeholder,
 ) {
     val toaster = LocalToaster.current
     val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -162,13 +165,7 @@ fun ChatInput(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    val themeShape = MaterialTheme.shapes.largeIncreased
-    val containerShape = RoundedCornerShape(
-        topStart = themeShape.topStart,
-        topEnd = themeShape.topEnd,
-        bottomEnd = themeShape.bottomEnd,
-        bottomStart = themeShape.bottomStart,
-    )
+    val containerShape = RoundedCornerShape(24.dp)
     val modelListState = rememberModelListState(
         modelId = chatModel?.id,
         providers = settings.chatProviders,
@@ -221,6 +218,7 @@ fun ChatInput(
     // 底部渐变遮罩：从输入区顶部一直过渡到屏幕底部（键盘弹出时到键盘上沿），避免消息透到系统导航栏
     val scrimColor = MaterialTheme.colorScheme.background
     val imeInsets = WindowInsets.ime
+    val keyboardVisible = imeInsets.getBottom(LocalDensity.current) > 0
     Surface(
         color = Color.Transparent,
         modifier = Modifier.drawWithCache {
@@ -238,7 +236,7 @@ fun ChatInput(
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp)
                 .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             MessageQueuePanel(
                 state = messageQueue,
@@ -247,7 +245,27 @@ fun ChatInput(
                 onFinishEdit = onFinishEditQueuedMessage,
                 onResume = onResumeMessageQueue,
             )
-            aboveInput()
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                aboveInput()
+                ModelSelectorButton(state = modelListState, modifier = Modifier.widthIn(max = 132.dp))
+                if (chatModel != null && ModelAbility.REASONING in chatModel.abilities) {
+                    val levels = chatModel.reasoningLevels
+                    ReasoningButton(
+                        onlyIcon = true,
+                        reasoningLevel = chatModel.effectiveReasoningLevel(assistant.reasoningLevel),
+                        onUpdateReasoningLevel = onUpdateReasoning,
+                        levels = if (levels == null) ReasoningLevel.entries else
+                            ReasoningLevel.entries.filter { it == ReasoningLevel.AUTO || it in levels },
+                    )
+                }
+                if (runningBackgroundTasks > 0) {
+                    BackgroundTasksButton(running = runningBackgroundTasks, onClick = onShowBackgroundTasks)
+                }
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -281,13 +299,6 @@ fun ChatInput(
                         MediaFileInputRow(state = state)
                     }
 
-                    TextInputRow(
-                        state = state,
-                        assistant = assistant,
-                        completionProviders = completionProviders,
-                        onSendMessage = { sendMessage() },
-                    )
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -295,43 +306,6 @@ fun ChatInput(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                // Model Picker
-                                ModelSelectorButton(
-                                    state = modelListState,
-                                    modifier = Modifier.widthIn(max = 132.dp),
-                                )
-
-                                // Reasoning
-                                if (chatModel != null && ModelAbility.REASONING in chatModel.abilities) {
-                                    val levels = chatModel.reasoningLevels
-                                    ReasoningButton(
-                                        reasoningLevel = chatModel.effectiveReasoningLevel(assistant.reasoningLevel),
-                                        onUpdateReasoningLevel = onUpdateReasoning,
-                                        levels = if (levels == null) ReasoningLevel.entries else
-                                            ReasoningLevel.entries.filter { it == ReasoningLevel.AUTO || it in levels },
-                                    )
-                                }
-                            }
-
-                            if (runningBackgroundTasks > 0) {
-                                BackgroundTasksButton(
-                                    running = runningBackgroundTasks,
-                                    onClick = onShowBackgroundTasks,
-                                )
-                            }
-                        }
-
                         ActionIconButton(
                             onClick = onMoreClick
                         ) {
@@ -340,6 +314,15 @@ fun ChatInput(
                                 contentDescription = stringResource(R.string.more_options)
                             )
                         }
+
+                        TextInputRow(
+                            state = state,
+                            assistant = assistant,
+                            completionProviders = completionProviders,
+                            onSendMessage = { sendMessage() },
+                            modifier = Modifier.weight(1f),
+                            placeholder = placeholder,
+                        )
 
                         if (!voiceState.isActive && (asrState.isAvailable || asrState.isRecording)) {
                             AsrButton(
@@ -386,7 +369,7 @@ fun ChatInput(
                     }
                 }
             }
-
+            if (!keyboardVisible) belowInput()
         }
     }
 
@@ -509,6 +492,8 @@ private fun TextInputRow(
     assistant: Assistant,
     completionProviders: List<ChatCompletionProvider>,
     onSendMessage: () -> Unit,
+    modifier: Modifier,
+    placeholder: Int,
 ) {
     val settings = LocalSettings.current
     val filesManager: FilesManager = koinInject()
@@ -519,7 +504,7 @@ private fun TextInputRow(
     var isEditingReasoning by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (state.isEditing()) {
@@ -649,7 +634,7 @@ private fun TextInputRow(
                 },
             shape = MaterialTheme.shapes.largeIncreased,
             placeholder = {
-                Text(stringResource(R.string.chat_input_placeholder))
+                Text(stringResource(placeholder))
             },
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
             keyboardOptions = KeyboardOptions(
@@ -691,7 +676,7 @@ private fun TextInputRow(
         if (isFullScreen) {
             FullScreenEditor(
                 textState = state.textContent,
-                placeholder = stringResource(R.string.chat_input_placeholder),
+                placeholder = stringResource(placeholder),
             ) {
                 isFullScreen = false
             }

@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.chat
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,9 +58,16 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.AiMagic
+import me.rerere.hugeicons.stroke.ComputerTerminal01
+import me.rerere.hugeicons.stroke.FolderCode
+import me.rerere.hugeicons.stroke.Github
+import me.rerere.hugeicons.stroke.WebDesign01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
+import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
@@ -69,6 +75,7 @@ import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
+import me.rerere.rikkahub.ui.modifier.shimmer
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.ListSelectableItem
@@ -311,14 +318,10 @@ private fun ChatListNormal(
             .associateBy { it.id }
     }
     val lastMessageIndex = conversation.messageNodes.lastIndex
-    val workMode = conversation.config?.workMode == true
-    val loadingIndex = if (loading && workMode && !compressing && activeReplyId != null) {
+    val loadingIndex = if (loading && !compressing && activeReplyId != null) {
         conversation.messageNodes.indexOfLast { it.currentMessage.id == activeReplyId }
             .takeIf { it >= 0 } ?: lastMessageIndex
     } else lastMessageIndex
-    val loadingStatus = processingStatus ?: if (loading && workMode && !compressing) {
-        stringResource(R.string.kaithub_work_activity_answer)
-    } else null
 
     Box(
         modifier = Modifier
@@ -423,13 +426,13 @@ private fun ChatListNormal(
                             onToolApproval = onToolApproval,
                             onToolAnswer = onToolAnswer,
                             lastMessage = index == lastMessageIndex,
-                            compactWorkDetails = workMode,
+                            compactWorkDetails = true,
                         )
                     }
                     if (loading && index == loadingIndex) {
                         ChatLoadingIndicator(
-                            processingStatus = loadingStatus,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            processingStatus = processingStatus,
+                            action = if (!compressing) node.currentMessage.runningWorkAction() else null,
                         )
                     }
                 }
@@ -447,7 +450,7 @@ private fun ChatListNormal(
             // 还没有消息时没有地方放加载行，单独占一项
             if (loading && conversation.messageNodes.isEmpty()) {
                 item(LoadingIndicatorKey) {
-                    ChatLoadingIndicator(processingStatus = loadingStatus)
+                    ChatLoadingIndicator(processingStatus = processingStatus)
                 }
             }
 
@@ -526,27 +529,37 @@ private fun ChatListNormal(
     }
 }
 
-// 压缩时也用这一行，processingStatus 显示的是压缩中
 @Composable
-private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier = Modifier) {
+private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null) {
+    val icon = when (action) {
+        R.string.kaithub_work_activity_github -> HugeIcons.Github
+        R.string.kaithub_work_activity_terminal -> HugeIcons.ComputerTerminal01
+        R.string.kaithub_work_activity_read_source,
+        R.string.kaithub_work_activity_read_file,
+        R.string.kaithub_work_activity_edit_file -> HugeIcons.FolderCode
+        R.string.kaithub_work_activity_save_canvas,
+        R.string.kaithub_work_activity_web -> HugeIcons.WebDesign01
+        else -> HugeIcons.AiMagic
+    }
     Row(
-        modifier = modifier.padding(8.dp),
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        ContainedLoadingIndicator(
-            modifier = Modifier.size(28.dp)
+        Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            text = processingStatus ?: stringResource(action ?: R.string.kaithub_work_activity_answer),
+            modifier = Modifier.shimmer(
+                isLoading = true,
+                shimmerColor = Color.White,
+                backgroundColor = Color.White.copy(alpha = 0.62f),
+                durationMillis = 1800,
+                angle = 0f,
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        AnimatedVisibility(
-            visible = processingStatus != null,
-        ) {
-            Text(
-                text = processingStatus ?: "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
