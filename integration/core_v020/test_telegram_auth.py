@@ -228,7 +228,7 @@ class TelegramAuthTest(unittest.TestCase):
             body = profile.json()
             self.assertEqual(body["account"]["user_id"], issued.json()["user_id"])
             self.assertEqual(body["account"]["scope"], "account")
-            self.assertEqual(body["usage"]["remaining"], server.usage.DEFAULT_DAILY_LIMIT)
+            self.assertEqual(body["usage"], {"used": 0, "limit": 0, "remaining": 0, "reset_at": 0})
 
     def test_telegram_profile_is_only_returned_to_its_account(self):
         server = self.core()
@@ -317,6 +317,8 @@ class TelegramAuthTest(unittest.TestCase):
             """)
             for user in ("a", "b"):
                 db.execute("INSERT INTO users VALUES (?, ?, 'user', 'active', 'test')", (user, user))
+            db.execute("CREATE TABLE user_limits (user_id TEXT PRIMARY KEY, daily_calls INTEGER NOT NULL)")
+            db.execute("INSERT INTO user_limits VALUES ('a', 0)")
             account_a = auth.issue_token(db, "a", ttl=60)
             account_b = auth.issue_token(db, "b")
             account_a_other = auth.issue_token(db, "a")
@@ -361,6 +363,8 @@ class TelegramAuthTest(unittest.TestCase):
             self.assertIn("account A private memory", str(found))
             self.assertFalse(other.get("isError", False))
             self.assertNotIn("account A private memory", str(other))
+            profile = client.get("/api/v1/me", headers=bearer(account_a))
+            self.assertEqual(profile.json()["usage"]["used"], 2)
 
             self.assertEqual(client.post("/api/v1/auth/logout", headers=bearer(account_a)).status_code, 204)
             self.assertEqual(call(token_a, "ping", {}).status_code, 401)

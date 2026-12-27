@@ -222,13 +222,6 @@ def install_routes(mcp, connect, get_token):
                         data["allowed"]
                     )
 
-                elif action == "daily_limit":
-                    usage.set_daily_limit(
-                        db, token,
-                        data["user_id"],
-                        data["limit"]
-                    )
-
                 elif action == "admin_only":
                     if type(data["enabled"]) is not bool:
                         raise ValueError()
@@ -255,9 +248,6 @@ def install_routes(mcp, connect, get_token):
 
                 elif action == "model_routing":
                     model_catalog.set_routing(db, data)
-
-                elif action == "model_limits":
-                    model_catalog.set_limits(db, data)
 
                 else:
                     raise ValueError()

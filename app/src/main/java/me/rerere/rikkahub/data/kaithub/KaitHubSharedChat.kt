@@ -41,8 +41,6 @@ internal data class KaitHubModelCatalog(
     val routing: Boolean = false,
     @SerialName("work_documents") val workDocuments: Boolean = false,
     @SerialName("work_canvas") val workCanvas: Boolean = false,
-    @SerialName("daily_limits") val dailyLimits: KaitHubModelLimits? = null,
-    @SerialName("daily_limit_caps") val dailyLimitCaps: KaitHubModelLimits? = null,
 ) {
     fun chatProvider(): ProviderSetting.OpenAI? {
         val supported = models.asSequence()
@@ -99,16 +97,9 @@ internal data class KaitHubCatalogModel(
     @SerialName("reasoning_efforts") val reasoningEfforts: List<String> = emptyList(),
 )
 
-@Serializable
-internal data class KaitHubModelLimits(
-    val account: Int,
-    @SerialName("global") val total: Int,
-)
-
 internal sealed interface KaitHubModelCatalogEdit {
     val id: String? get() = null
 
-    data class Limits(val account: Int, val total: Int) : KaitHubModelCatalogEdit
     data class Add(override val id: String, val name: String) : KaitHubModelCatalogEdit
     data class Enabled(override val id: String, val enabled: Boolean) : KaitHubModelCatalogEdit
     data class Default(override val id: String) : KaitHubModelCatalogEdit

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -30,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -39,7 +37,6 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.kaithub.KaitHubHttpException
 import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalog
 import me.rerere.rikkahub.data.kaithub.KaitHubModelCatalogEdit
-import me.rerere.rikkahub.data.kaithub.KaitHubModelLimits
 import me.rerere.rikkahub.data.kaithub.KaitHubCatalogModel
 import me.rerere.rikkahub.ui.components.ai.label
 import me.rerere.rikkahub.data.kaithub.modelIdPattern
@@ -114,9 +111,6 @@ internal fun KaitHubModelAdminDialog(
                     val models = loaded.models.filter { it.provider == "teamorouter" && it.protocol == "openai_chat" }
                     if (loaded.routing) {
                         item { AutoModelRoles(models.filter { it.enabled }, busy, ::edit) }
-                    }
-                    if (loaded.dailyLimits != null && loaded.dailyLimitCaps != null) {
-                        item { DailyLimitsEditor(loaded.dailyLimits, loaded.dailyLimitCaps, busy, ::edit) }
                     }
                     items(
                         models,
@@ -193,44 +187,6 @@ internal fun KaitHubModelAdminDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) }
         },
     )
-}
-
-@Composable
-private fun DailyLimitsEditor(
-    limits: KaitHubModelLimits,
-    caps: KaitHubModelLimits,
-    busy: Boolean,
-    onSave: (KaitHubModelCatalogEdit.Limits) -> Unit,
-) {
-    var accountInput by remember(limits) { mutableStateOf(limits.account.toString()) }
-    var totalInput by remember(limits) { mutableStateOf(limits.total.toString()) }
-    val account = accountInput.toIntOrNull() ?: 0
-    val total = totalInput.toIntOrNull() ?: 0
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
-            value = accountInput,
-            onValueChange = { accountInput = it.take(caps.account.toString().length) },
-            label = { Text(stringResource(R.string.kaithub_daily_account_limit, caps.account)) },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            enabled = !busy,
-        )
-        OutlinedTextField(
-            value = totalInput,
-            onValueChange = { totalInput = it.take(caps.total.toString().length) },
-            label = { Text(stringResource(R.string.kaithub_daily_global_limit, caps.total)) },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            enabled = !busy,
-        )
-        Button(
-            enabled = !busy && account in 1..caps.account && total in account..caps.total &&
-                (account != limits.account || total != limits.total),
-            onClick = { onSave(KaitHubModelCatalogEdit.Limits(account, total)) },
-        ) { Text(stringResource(R.string.common_save)) }
-    }
 }
 
 private val routingRoles = mapOf(

@@ -53,12 +53,7 @@ data class KaitHubAccount(
 
 /** These are daily tool calls, not LLM tokens or a monetary balance. */
 @Serializable
-data class KaitHubUsage(
-    val limit: Long,
-    val used: Long,
-    val remaining: Long,
-    @SerialName("reset_at") val resetAt: Long,
-)
+data class KaitHubUsage(val used: Long)
 
 class KaitHubHttpException(val status: Int) : IOException("KaitHUB HTTP $status")
 
@@ -332,11 +327,6 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             edit.id?.let { put("id", it) }
             put("expected_revision", expectedRevision)
             when (edit) {
-                is KaitHubModelCatalogEdit.Limits -> {
-                    put("action", "model_limits")
-                    put("account", edit.account)
-                    put("global", edit.total)
-                }
                 is KaitHubModelCatalogEdit.Add -> {
                     put("action", "model_upsert")
                     put("name", edit.name)

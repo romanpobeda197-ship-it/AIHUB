@@ -14,7 +14,7 @@ fi
 
 core_dir=/opt/aihub/telegram-release
 container=kaithub-core-telegram
-files=(model_catalog.py model_gateway.py WorkExportSans.ttf WorkExportSans-LICENSE.txt work_documents.py admin_api.py)
+files=(model_catalog.py model_gateway.py usage.py WorkExportSans.ttf WorkExportSans-LICENSE.txt work_documents.py admin_api.py)
 scratch=$(mktemp -d)
 rollback=0
 backup=""
@@ -83,20 +83,24 @@ known = {
     "work_documents.py": (None, "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef"),
     "WorkExportSans.ttf": (None,),
     "WorkExportSans-LICENSE.txt": (None,),
+    "usage.py": ("ff8d57ef191d1c5b7bdf24acbdd9de6f974c238be9d163c13b70c8c78d00cc47",),
     "admin_api.py": (
         "d1053e3d2e4079a659f170f2bb0b636fc030f839a11758f504895f1953bf2368",
         "e2b087d33b9f9ed1a02e50a3383d925fcfd1cc9522ded18fa0d8fe4763c605f3",
         "c84191d6209cf853a9a4e628afd4aef39da166926cba1827248707724a77d3f9",
+        "9d9c5bfd3f4f47073f82269317a0d50d0c92233dd2c9a296473f7e1488b203a4",
     ),
     "model_catalog.py": (
         "615efe004b196d72762c483597e4eae6b4bff471d6ce4c931019f1a1709136e8",
         "4f8030773a32e5ef5e4ccdf2f8b8ae1c0df1e870d4b1c75bfdaa1c6912943c03",
         "cc2a7be6593f2210a8962448e6e5240a21ae53968b103006d23066ca8742888d",
+        "ed4d7c54ca1f09e5a05cc7061705a579f9a02de1c130b32315007afbadfacf41",
     ),
     "model_gateway.py": (
         "9082ee54c383b10854b6a5f683ee477878010ab7cac1908f09b0e700b0f785ab",
         "c06c2f799806aa54d3ecfa552076c5d24d164499cf3e0c5fa016c359a5d96594",
         "fd9bedfaf8aee6b99da14280b981b21cce2ee2d5543fb849ba73e6bdfce0b5f0",
+        "6318af95ff2cedbcc9982172b765004edce5e2d454e4232bfdc54b36ed38bc11",
     ),
 }
 
@@ -191,7 +195,7 @@ with httpx.Client(timeout=2, trust_env=False) as client:
         try:
             with closing(sqlite3.connect(uri, uri=True)) as db:
                 db.execute("SELECT routing_role FROM model_catalog LIMIT 0")
-                db.execute("SELECT account_daily FROM model_chat_limits LIMIT 0")
+                db.execute("SELECT status FROM usage_logs LIMIT 0")
                 db.execute("SELECT id FROM work_documents LIMIT 0")
             # BearerGate handles all three requests before any account or admin handler.
             statuses = {path: client.get(f"{base}/{path}").status_code for path in protected}

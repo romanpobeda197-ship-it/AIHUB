@@ -4,7 +4,7 @@
   <string name="kaithub_account_telegram">Войти через Telegram</string>
   <string name="kaithub_account_waiting">Подтвердите вход в браузере и вернитесь в KaitHUB.</string>
   <string name="kaithub_account_tool_calls">Вызовы инструментов за день</string>
-  <string name="kaithub_account_remaining">Осталось %1$d из %2$d</string>
+  <string name="kaithub_account_tool_calls_today">Сегодня вызовов: %1$d</string>
   <string name="kaithub_account_logout">Выйти на этом устройстве</string>
   <string name="kaithub_account_sign_out">Выйти из аккаунта</string>
   <string name="kaithub_account_retry">Повторить</string>

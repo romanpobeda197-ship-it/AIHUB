@@ -169,9 +169,8 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
                                 headlineContent = { Text(stringResource(R.string.kaithub_account_tool_calls)) },
                                 supportingContent = {
                                     Text(stringResource(
-                                        R.string.kaithub_account_remaining,
-                                        accountProfile.usage.remaining,
-                                        accountProfile.usage.limit,
+                                        R.string.kaithub_account_tool_calls_today,
+                                        accountProfile.usage.used,
                                     ))
                                 },
                             )

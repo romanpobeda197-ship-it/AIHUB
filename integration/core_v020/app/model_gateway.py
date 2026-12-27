@@ -153,9 +153,8 @@ def _check_message(message):
     raise GatewayError(400, "Shared chat supports text messages and function tools")
 
 
-def _reserve(connect, token, model, *, work, balanced, tools, effort, fallback=False, exclude=None):
-    with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")
+def _resolve_model(connect, token, model, *, work, balanced, tools, effort, fallback=False, exclude=None):
+    with closing(connect()) as db:
         user = tool_registry.require_account(db, token)
         if user["scope"] != "account":
             raise GatewayError(403, "Account session required")
@@ -163,36 +162,7 @@ def _reserve(connect, token, model, *, work, balanced, tools, effort, fallback=F
                  else model_catalog.select_chat_model(db, model, work=work, balanced=balanced, tools=tools, effort=effort))
         if found is None:
             raise GatewayError(404, "Shared chat model unavailable")
-        now = int(time.time())
-        day = now // 86400
-        # Reserve before contacting the provider. A network failure may still be billed.
-        db.execute("DELETE FROM model_chat_daily WHERE day < ?", (day,))
-        used, total = db.execute("""
-            SELECT COALESCE(SUM(CASE WHEN user_id = ? THEN calls ELSE 0 END), 0),
-                   COALESCE(SUM(calls), 0)
-            FROM model_chat_daily WHERE day = ?
-        """, (user["user_id"], day)).fetchone()
-        limits = model_catalog.daily_limits(db)
-        if used >= limits["account"]:
-            raise _daily_limit_error(day, now, "account", used, limits["account"])
-        if total >= limits["global"]:
-            raise _daily_limit_error(day, now, "global", total, limits["global"])
-        db.execute("""
-            INSERT INTO model_chat_daily(day, user_id, calls) VALUES (?, ?, 1)
-            ON CONFLICT(day, user_id) DO UPDATE SET calls = calls + 1
-        """, (day, user["user_id"]))
-    return found
-
-
-def _daily_limit_error(day, now, scope, used, limit):
-    reset_at = (day + 1) * 86400
-    return GatewayError(429, "Daily shared chat limit reached", details={
-        "code": f"{scope}_daily_limit",
-        "used": used,
-        "limit": limit,
-        "reset_at": reset_at,
-        "retry_after": reset_at - now,
-    })
+        return found
 
 
 def _provider_client():
@@ -244,16 +214,6 @@ class _ChatStream(StreamingResponse):
 
 
 def install_routes(mcp, connect, get_token):
-    with closing(connect()) as db, db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS model_chat_daily (
-                day INTEGER NOT NULL,
-                user_id TEXT NOT NULL,
-                calls INTEGER NOT NULL,
-                PRIMARY KEY(day, user_id)
-            )
-        """)
-
     @mcp.custom_route(CHAT_PATH, methods=["POST"])
     async def chat(request):
         token = get_token()
@@ -275,7 +235,7 @@ def install_routes(mcp, connect, get_token):
                         or payload["messages"][-1]["role"] == "tool"
                         or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
 
-            model = _reserve(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort)
+            model = _resolve_model(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort)
             deadline = time.monotonic() + RESPONSE_TIMEOUT
             try:
                 return await _send(
@@ -286,8 +246,8 @@ def install_routes(mcp, connect, get_token):
                 if not fallback_allowed or error.status not in (429, 502):
                     raise
                 try:
-                    fallback = _reserve(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort,
-                                        fallback=True, exclude=model["id"])
+                    fallback = _resolve_model(connect, token, model_id, work=work, balanced=balanced, tools=tools,
+                                              effort=effort, fallback=True, exclude=model["id"])
                 except GatewayError as unavailable:
                     if unavailable.status == 404:
                         raise error from None

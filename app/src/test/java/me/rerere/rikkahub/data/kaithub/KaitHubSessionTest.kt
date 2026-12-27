@@ -16,7 +16,7 @@ class KaitHubSessionTest {
     private val session = KaitHubSession("https://core.example.com", "test-token", 200)
     private val profile = KaitHubProfile(
         KaitHubAccount("user-a", "roman", "user", "account"),
-        KaitHubUsage(100, 2, 98, 86400),
+        KaitHubUsage(2),
     )
 
     private class Store(var value: KaitHubSession? = null) : KaitHubSessionStore {

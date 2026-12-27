@@ -8,28 +8,13 @@ from contextlib import closing
 from auth import issue_token
 from tool_registry import (
     require_account,
-    require_admin,
     require_tool
 )
 
 DB = "/data/memory-v020-test.db"
-DEFAULT_DAILY_LIMIT = 200
-
-
-class LimitExceeded(Exception):
-    pass
 
 
 def init_schema(db):
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS user_limits (
-            user_id TEXT PRIMARY KEY NOT NULL
-                REFERENCES users(id),
-            daily_calls INTEGER NOT NULL
-                CHECK(daily_calls >= 0)
-        )
-    """)
-
     db.execute("""
         CREATE TABLE IF NOT EXISTS usage_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,33 +32,8 @@ def init_schema(db):
     """)
 
 
-def set_daily_limit(db, token, user_id, limit):
-    require_admin(db, token)
-
-    if type(limit) is not int:
-        raise ValueError("Invalid limit")
-
-    if not 0 <= limit <= 100000:
-        raise ValueError("Invalid limit")
-
-    db.execute("""
-        INSERT INTO user_limits
-        (user_id, daily_calls)
-        VALUES (?, ?)
-        ON CONFLICT(user_id)
-        DO UPDATE SET daily_calls=excluded.daily_calls
-    """, (user_id, limit))
-
-
 def usage_for(db, user_id, now):
     day_start = now - now % 86400
-
-    row = db.execute("""
-        SELECT daily_calls FROM user_limits
-        WHERE user_id = ?
-    """, (user_id,)).fetchone()
-
-    limit = row[0] if row else DEFAULT_DAILY_LIMIT
 
     used = db.execute("""
         SELECT COUNT(*) FROM usage_logs
@@ -85,10 +45,11 @@ def usage_for(db, user_id, now):
     )).fetchone()[0]
 
     return {
-        "limit": limit,
         "used": used,
-        "remaining": max(0, limit - used),
-        "reset_at": day_start + 86400
+        # Older APKs require these numeric fields to decode the account profile.
+        "limit": 0,
+        "remaining": 0,
+        "reset_at": 0,
     }
 
 
@@ -107,11 +68,6 @@ def begin_call(db, token, name):
 
     uid = user["user_id"]
     now = int(time.time())
-    usage = usage_for(db, uid, now)
-
-    if usage["remaining"] <= 0:
-        raise LimitExceeded("Daily limit exceeded")
-
     cursor = db.execute("""
         INSERT INTO usage_logs
         (user_id, tool_name, status, created_at)
@@ -159,23 +115,8 @@ def selftest(db):
             ids.append(uid)
             tokens.append(issue_token(db, uid))
 
-        uid_a, uid_b = ids
+        uid_a, _ = ids
         token_a, token_b = tokens
-
-        assert get_usage(db, token_a)["limit"] == 200
-        print("DEFAULT DAILY LIMIT: OK")
-
-        set_daily_limit(db, token_b, uid_a, 2)
-
-        assert get_usage(db, token_a)["limit"] == 2
-        print("INDIVIDUAL LIMIT: OK")
-
-        try:
-            set_daily_limit(db, token_a, uid_a, 9999)
-        except PermissionError:
-            print("USER LIMIT CHANGE BLOCKED: OK")
-        else:
-            raise RuntimeError("Security failure")
 
         first = begin_call(db, token_a, "memory_search")
         finish_call(db, first, True)
@@ -184,16 +125,7 @@ def selftest(db):
         finish_call(db, second, False)
 
         assert get_usage(db, token_a)["used"] == 2
-        assert get_usage(db, token_a)["remaining"] == 0
-
         print("USAGE COUNTER: OK")
-
-        try:
-            begin_call(db, token_a, "memory_search")
-        except LimitExceeded:
-            print("DAILY LIMIT ENFORCED: OK")
-        else:
-            raise RuntimeError("Limit bypass")
 
         assert get_usage(db, token_b)["used"] == 0
         print("USER STATISTICS ISOLATED: OK")
@@ -213,17 +145,8 @@ def selftest(db):
             WHERE id = ?
         """, (first,))
 
-        assert get_usage(db, token_a)["remaining"] == 1
-        print("UTC DAILY RESET: OK")
-
-        set_daily_limit(db, token_b, uid_a, 0)
-
-        try:
-            begin_call(db, token_a, "ping")
-        except LimitExceeded:
-            print("ZERO LIMIT BLOCKED: OK")
-        else:
-            raise RuntimeError("Limit bypass")
+        assert get_usage(db, token_a)["used"] == 1
+        print("UTC DAILY USAGE: OK")
 
         try:
             get_usage(db, "invalid-token")

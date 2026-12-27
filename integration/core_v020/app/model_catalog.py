@@ -5,8 +5,6 @@ import re
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,95}\Z")
 AUTO_MODEL = "kaithub:auto"
 REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
-DAILY_LIMITS = {"account": 20, "global": 100}
-DAILY_LIMIT_CAPS = {"account": 200, "global": 1000}
 AUTO_ROLES = ("economy", "balanced", "work")
 ROUTING_ROLES = (*AUTO_ROLES, "standard", "fallback")
 PROTOCOLS = {"openai_chat", "openai_responses", "anthropic_messages", "gemini"}
@@ -38,13 +36,6 @@ def init_schema(db):
         )
     """)
     db.execute("INSERT OR IGNORE INTO model_catalog_state VALUES (1, 0)")
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS model_chat_limits (
-            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
-            account_daily INTEGER NOT NULL,
-            global_daily INTEGER NOT NULL
-        )
-    """)
     columns = {row[1] for row in db.execute("PRAGMA table_info(model_catalog)")}
     for name, definition in (
         ("routing_role", "TEXT NOT NULL DEFAULT 'standard'"),
@@ -153,27 +144,6 @@ def set_routing(db, data):
     _bump(db)
 
 
-def daily_limits(db):
-    row = db.execute("SELECT account_daily, global_daily FROM model_chat_limits WHERE singleton = 1").fetchone()
-    return dict(zip(DAILY_LIMITS, row)) if row else DAILY_LIMITS.copy()
-
-
-def set_limits(db, data):
-    if set(data) != {"action", "account", "global", "expected_revision"}:
-        raise ValueError("Invalid daily limit fields")
-    _require_revision(db, data)
-    if any(type(data[key]) is not int or not 1 <= data[key] <= cap for key, cap in DAILY_LIMIT_CAPS.items()):
-        raise ValueError("Invalid daily limit")
-    if data["account"] > data["global"]:
-        raise ValueError("Account limit exceeds global limit")
-    db.execute("""
-        INSERT INTO model_chat_limits VALUES (1, ?, ?)
-        ON CONFLICT(singleton) DO UPDATE SET
-            account_daily = excluded.account_daily, global_daily = excluded.global_daily
-    """, (data["account"], data["global"]))
-    _bump(db)
-
-
 def _models(db, admin=False):
     rows = db.execute("""
         SELECT id, name, provider, protocol, enabled, is_default,
@@ -198,11 +168,7 @@ def list_models(db, *, admin=False):
     default = next((model["id"] for model in models if model["is_default"]), None)
     for model in models:
         del model["is_default"]
-    catalog = {"revision": revision, "default_id": default, "routing": True, "models": models}
-    if admin:
-        catalog["daily_limits"] = daily_limits(db)
-        catalog["daily_limit_caps"] = DAILY_LIMIT_CAPS
-    return catalog
+    return {"revision": revision, "default_id": default, "routing": True, "models": models}
 
 
 def select_chat_model(db, model_id, *, work, balanced, tools, effort):

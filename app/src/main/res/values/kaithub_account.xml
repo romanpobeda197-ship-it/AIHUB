@@ -4,7 +4,7 @@
   <string name="kaithub_account_telegram">Sign in with Telegram</string>
   <string name="kaithub_account_waiting">Confirm sign-in in the browser, then return to KaitHUB.</string>
   <string name="kaithub_account_tool_calls">Daily tool calls</string>
-  <string name="kaithub_account_remaining">%1$d of %2$d remaining</string>
+  <string name="kaithub_account_tool_calls_today">Calls today: %1$d</string>
   <string name="kaithub_account_logout">Sign out on this device</string>
   <string name="kaithub_account_sign_out">Sign out</string>
   <string name="kaithub_account_retry">Try again</string>

@@ -1953,8 +1953,6 @@
   <string name="kaithub_role_work">Powerful</string>
   <string name="kaithub_role_fallback">Backup</string>
   <string name="kaithub_model_tools">Function tools</string>
-  <string name="kaithub_daily_account_limit">Daily calls per account (max %1$d)</string>
-  <string name="kaithub_daily_global_limit">Daily shared calls (max %1$d)</string>
   <string name="kaithub_role_balanced">Balanced</string>
   <string name="kaithub_auto_model_roles">Auto model assignments</string>
 </resources>

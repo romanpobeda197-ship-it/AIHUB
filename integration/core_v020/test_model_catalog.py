@@ -2,6 +2,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -265,7 +266,7 @@ class ModelCatalogTest(unittest.TestCase):
         self.assertEqual(updated["balanced"], initial["economy"])
         self.assertEqual(updated["work"], initial["work"])
 
-    def test_manual_backup_requires_opt_in_and_reserves_another_call(self):
+    def test_manual_backup_requires_opt_in(self):
         self.enable_chat_model()
         self.configure_routing("backup", "fallback")
         models = []
@@ -287,56 +288,47 @@ class ModelCatalogTest(unittest.TestCase):
             allowed = dict(payload, kaithub_fallback=True)
             self.assertEqual(self.call("a", "POST", model_gateway.CHAT_PATH, json=allowed).status_code, 200)
         self.assertEqual(models, ["test-model", "test-model", "backup"])
-        with self.connect() as db:
-            self.assertEqual(db.execute("SELECT calls FROM model_chat_daily WHERE user_id = 'a'").fetchone()[0], 3)
 
-    def test_failed_provider_call_counts_and_limits_are_per_account_and_shared(self):
+    def test_existing_daily_quotas_do_not_block_chat_or_work(self):
         self.enable_chat_model()
         payload = {"messages": [{"role": "user", "content": "hello"}]}
         route = model_gateway.CHAT_PATH
-        attempts = 0
-
-        def provider(request):
-            nonlocal attempts
-            attempts += 1
-            if attempts == 1:
-                return httpx.Response(302, headers={"Location": "https://example.invalid"})
-            return httpx.Response(200, json={"choices": []})
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE model_chat_limits (
+                    singleton INTEGER PRIMARY KEY, account_daily INTEGER, global_daily INTEGER
+                );
+                INSERT INTO model_chat_limits VALUES (1, 20, 100);
+                CREATE TABLE model_chat_daily (
+                    day INTEGER NOT NULL, user_id TEXT NOT NULL, calls INTEGER NOT NULL,
+                    PRIMARY KEY(day, user_id)
+                );
+            """)
+            day = int(time.time()) // 86400
+            db.execute("INSERT INTO model_chat_daily VALUES (?, 'a', 100)", (day,))
 
         with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": ""}):
             self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 503)
-        limits = {"action": "model_limits", "account": 1, "global": 2, "expected_revision": 2}
-        self.assertEqual(self.call("a", "POST", "/api/v1/admin/control", json=limits).status_code, 403)
-        self.assertEqual(self.call("admin", "POST", "/api/v1/admin/control", json=limits).status_code, 200)
+
+        def provider(request):
+            return httpx.Response(200, json={"choices": []})
+
         with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
             model_gateway, "_provider_client",
             side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(provider)),
         ):
-            self.assertEqual(self.call("a", "POST", route, json=payload).status_code, 502)
-            account_reply = self.call("a", "POST", route, json=payload)
-            self.assertEqual(self.call("b", "POST", route, json=payload).json(), {"choices": []})
-            global_reply = self.call("admin", "POST", route, json=payload)
-        self.assertEqual(attempts, 2)
-        for reply, scope, limit in ((account_reply, "account", 1), (global_reply, "global", 2)):
-            self.assertEqual(reply.status_code, 429)
-            error = reply.json()["error"]
-            self.assertEqual(error["code"], f"{scope}_daily_limit")
-            self.assertEqual((error["used"], error["limit"]), (limit, limit))
-            self.assertEqual(error["reset_at"] % 86400, 0)
-            self.assertGreater(error["retry_after"], 0)
-            self.assertEqual(reply.headers["Retry-After"], str(error["retry_after"]))
+            for user, data in (("a", payload), ("b", dict(payload, kaithub_work=True))):
+                reply = self.call(user, "POST", route, json=data)
+                self.assertEqual(reply.status_code, 200)
+                self.assertEqual(reply.json(), {"choices": []})
+        with self.connect() as db:
+            self.assertEqual(db.execute("SELECT calls FROM model_chat_daily").fetchall(), [(100,)])
 
-    def test_owner_can_raise_limits_and_provider_reports_its_own_limit(self):
+    def test_provider_reports_its_own_limit(self):
         self.enable_chat_model()
         catalog = self.call("admin", "GET", "/api/v1/admin/models").json()
-        self.assertEqual(catalog["daily_limits"], {"account": 20, "global": 100})
-        self.assertEqual(catalog["daily_limit_caps"], {"account": 200, "global": 1000})
-        limits = {"action": "model_limits", "account": 200, "global": 1000,
-                  "expected_revision": catalog["revision"]}
-        route = "/api/v1/admin/control"
-        self.assertEqual(self.call("a", "POST", route, json=limits).status_code, 403)
-        self.assertEqual(self.call("admin", "POST", route, json=dict(limits, **{"global": 1001})).status_code, 400)
-        self.assertEqual(self.call("admin", "POST", route, json=limits).status_code, 200)
+        self.assertNotIn("daily_limits", catalog)
+        self.assertNotIn("daily_limit_caps", catalog)
 
         def provider(request):
             return httpx.Response(429, headers={"Retry-After": "45"}, text="private provider details")
