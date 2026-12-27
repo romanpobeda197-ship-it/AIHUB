@@ -18,7 +18,8 @@ import java.io.IOException
 
 class KaitHubAccountApiTest {
     private val session = KaitHubSession("https://core.example.com", "test-token", 200)
-    private val body = """{"account":{"user_id":"a","username":"roman","role":"user","scope":"account"},"usage":{"limit":100,"used":2,"remaining":98,"reset_at":86400}}"""
+    private val accountJson = """{"user_id":"a","username":"roman","role":"user","scope":"account"}"""
+    private val body = """{"account":$accountJson,"usage":{"limit":0,"used":2,"remaining":0,"reset_at":0}}"""
 
     private fun api(status: Int = 200, text: String = body) = KaitHubAccountApi(
         OkHttpClient.Builder().addInterceptor { chain ->
@@ -30,11 +31,16 @@ class KaitHubAccountApiTest {
     )
 
     @Test
-    fun `profile matches backend archive contract`() = runTest {
+    fun `profile reads tool usage from Core without daily quotas`() = runTest {
         val result = api().profile(session)
         assertEquals("a", result.account.userId)
-        assertEquals(98L, result.usage.remaining)
-        assertEquals(86400L, result.usage.resetAt)
+        assertEquals(2L, result.usage.used)
+    }
+
+    @Test
+    fun `profile reads tool usage from older Core with daily quotas`() = runTest {
+        val legacy = """{"account":$accountJson,"usage":{"limit":100,"used":5,"remaining":95,"reset_at":86400}}"""
+        assertEquals(5L, api(text = legacy).profile(session).usage.used)
     }
 
     @Test
