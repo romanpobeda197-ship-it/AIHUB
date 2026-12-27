@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.model.Conversation
@@ -83,6 +86,7 @@ fun ChatList(
     selectionState: ChatSelectionState,
     scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
+    activeReplyId: Uuid? = null,
     compressing: Boolean = false,
     processingStatus: String? = null,
     previewMode: Boolean,
@@ -146,6 +150,7 @@ fun ChatList(
                 state = state,
                 scrollAnchor = scrollAnchor,
                 loading = loading,
+                activeReplyId = activeReplyId,
                 compressing = compressing,
                 processingStatus = processingStatus,
                 settings = settings,
@@ -219,6 +224,7 @@ private fun ChatListNormal(
     state: LazyListState,
     scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
+    activeReplyId: Uuid?,
     compressing: Boolean,
     processingStatus: String? = null,
     settings: Settings,
@@ -305,6 +311,14 @@ private fun ChatListNormal(
             .associateBy { it.id }
     }
     val lastMessageIndex = conversation.messageNodes.lastIndex
+    val workMode = conversation.config?.workMode == true
+    val loadingIndex = if (loading && workMode && !compressing && activeReplyId != null) {
+        conversation.messageNodes.indexOfLast { it.currentMessage.id == activeReplyId }
+            .takeIf { it >= 0 } ?: lastMessageIndex
+    } else lastMessageIndex
+    val loadingStatus = processingStatus ?: if (loading && workMode && !compressing) {
+        stringResource(R.string.kaithub_work_activity_answer)
+    } else null
 
     Box(
         modifier = Modifier
@@ -377,7 +391,7 @@ private fun ChatListNormal(
                             model = node.currentMessage.modelId?.let(modelById::get)
                                 ?: node.currentMessage.snapshotModel(),
                             assistant = assistant,
-                            loading = loading && !compressing && index == lastMessageIndex,
+                            loading = loading && !compressing && index == loadingIndex,
                             onRegenerate = {
                                 onRegenerate(node.currentMessage)
                             },
@@ -409,12 +423,12 @@ private fun ChatListNormal(
                             onToolApproval = onToolApproval,
                             onToolAnswer = onToolAnswer,
                             lastMessage = index == lastMessageIndex,
+                            compactWorkDetails = workMode,
                         )
                     }
-                    // 加载行放在最后一条消息的 item 里，置顶补的空白才会在它下面，而不是把它挤到输入框上面
-                    if (loading && index == lastMessageIndex) {
+                    if (loading && index == loadingIndex) {
                         ChatLoadingIndicator(
-                            processingStatus = processingStatus,
+                            processingStatus = loadingStatus,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                     }
@@ -433,7 +447,7 @@ private fun ChatListNormal(
             // 还没有消息时没有地方放加载行，单独占一项
             if (loading && conversation.messageNodes.isEmpty()) {
                 item(LoadingIndicatorKey) {
-                    ChatLoadingIndicator(processingStatus = processingStatus)
+                    ChatLoadingIndicator(processingStatus = loadingStatus)
                 }
             }
 
@@ -530,6 +544,8 @@ private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier =
                 text = processingStatus ?: "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

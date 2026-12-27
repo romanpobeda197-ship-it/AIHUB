@@ -59,6 +59,7 @@ import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.bindConfig
@@ -766,8 +767,9 @@ class ChatService(
                 runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
                     when (event) {
                         is AgentEvent.MessageUpdated -> {
-                            // 生成过程中只有网络重试的提示会留着，收到新内容说明重试已经成功
-                            session.processingStatus.value = null
+                            session.processingStatus.value = if (turn.workMode) {
+                                event.message.runningWorkAction()?.let { context.getString(it) }
+                            } else null
                             session.update { it.upsertMessage(target.nodeId, event.message) }
                             session.replyMessageId.value = event.message.id
                             // 通知等边缘副作用由 ChatNotificationManager 消费；

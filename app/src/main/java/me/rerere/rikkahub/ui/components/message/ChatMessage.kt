@@ -126,6 +126,7 @@ fun ChatMessage(
     onClearTranslation: (UIMessage) -> Unit = {},
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
+    compactWorkDetails: Boolean = false,
 ) {
     val message = node.messages[node.selectIndex]
     if (message.isContextCheckpoint) {
@@ -203,6 +204,7 @@ fun ChatMessage(
                 onToolApproval = onToolApproval,
                 onToolAnswer = onToolAnswer,
                 onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
+                compactWorkDetails = compactWorkDetails && message.role == MessageRole.ASSISTANT,
             )
 
             message.translation?.let { translation ->
@@ -213,11 +215,7 @@ fun ChatMessage(
             }
         }
 
-        val showActions = if (lastMessage) {
-            !loading
-        } else {
-            message.parts.isEmptyUIMessage().not()
-        }
+        val showActions = !loading && (lastMessage || !message.parts.isEmptyUIMessage())
 
         val motionScheme = MaterialTheme.motionScheme
         AnimatedVisibility(
@@ -313,6 +311,7 @@ private fun MessagePartsBlock(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onUserMessageClick: (() -> Unit)? = null,
+    compactWorkDetails: Boolean = false,
 ) {
     val context = LocalContext.current
     // 消息输出HapticFeedback
@@ -350,8 +349,7 @@ private fun MessagePartsBlock(
             }
     }
 
-    // Render parts in original order (group thinking/tool as chain-of-thought)
-    val groupedParts = remember(parts) { parts.groupMessageParts() }
+    val groupedParts = remember(parts, compactWorkDetails) { parts.groupMessageParts(compactWorkDetails) }
     groupedParts.fastForEach { block ->
         when (block) {
             is MessagePartBlock.ThinkingBlock -> {
@@ -359,6 +357,7 @@ private fun MessagePartsBlock(
                     val isReasoningOnlyBlock = block.steps.fastAll { it is ThinkingStep.ReasoningStep }
                     // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
                     val firstPendingIndex = block.steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
+                    if (compactWorkDetails && loading && firstPendingIndex == -1) return@fastForEach
                     val collapsedVisibleCount = if (firstPendingIndex == -1) {
                         COLLAPSED_VISIBLE_STEPS
                     } else {

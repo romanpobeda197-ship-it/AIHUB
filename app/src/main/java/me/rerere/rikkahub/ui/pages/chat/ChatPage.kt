@@ -292,6 +292,7 @@ private fun ChatPageContent(
     val toaster = LocalToaster.current
     val workspaceRepository: WorkspaceRepository = koinInject()
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
+    val activeReplyId by vm.activeReplyId.collectAsStateWithLifecycle()
     val workMode = conversation.config?.workMode == true
     val modelUnavailable = stringResource(R.string.model_list_select_model)
     val signedIn = LocalKaitHubProfile.current != null
@@ -483,6 +484,7 @@ private fun ChatPageContent(
                     selectionState = selectionState,
                     scrollAnchor = chatScrollAnchor,
                     loading = loadingJob != null,
+                    activeReplyId = activeReplyId,
                     compressing = sessionActivity == SessionActivity.Compressing,
                     processingStatus = processingStatus,
                     previewMode = previewMode,

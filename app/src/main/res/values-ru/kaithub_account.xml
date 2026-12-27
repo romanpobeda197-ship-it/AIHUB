@@ -34,6 +34,17 @@
   <string name="kaithub_mode_chat">Чат</string>
   <string name="kaithub_mode_work">Работа</string>
   <string name="kaithub_work_connections">Подключения</string>
+  <string name="kaithub_work_activity_answer">Готовлю ответ…</string>
+  <string name="kaithub_work_activity_read_source">Читаю исходник…</string>
+  <string name="kaithub_work_activity_save_canvas">Сохраняю Canvas…</string>
+  <string name="kaithub_work_activity_save_document">Готовлю документ…</string>
+  <string name="kaithub_work_activity_calculate">Проверяю расчёт…</string>
+  <string name="kaithub_work_activity_web">Ищу информацию…</string>
+  <string name="kaithub_work_activity_read_file">Читаю файл…</string>
+  <string name="kaithub_work_activity_edit_file">Обновляю файл…</string>
+  <string name="kaithub_work_activity_terminal">Работаю в терминале…</string>
+  <string name="kaithub_work_activity_github">Работаю с GitHub…</string>
+  <string name="kaithub_work_activity_tool">Выполняю действие…</string>
   <string name="kaithub_manage_mcp">Настроить серверы MCP</string>
   <string name="kaithub_github_connect">Подключить аккаунт</string>
   <string name="kaithub_github_inactive">Выбрать для этого чата</string>
