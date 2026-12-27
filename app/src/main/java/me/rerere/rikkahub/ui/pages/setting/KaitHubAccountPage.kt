@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,6 +34,7 @@ import me.rerere.rikkahub.data.datastore.CORE_AUTO_MEMORY_ACCOUNT_KEY
 import me.rerere.rikkahub.data.kaithub.KAIT_HUB_TELEGRAM_RETURN_SCHEME
 import me.rerere.rikkahub.data.kaithub.KaitHubHistoryPhase
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.components.ui.switchItem
@@ -97,7 +97,7 @@ internal fun KaitHubAccountPage(vm: KaitHubAccountVM = koinViewModel()) {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            KaitHubTopBar(
                 title = { Text(stringResource(R.string.kaithub_account_title)) },
                 navigationIcon = { BackButton() },
                 colors = CustomColors.topBarColors,

@@ -1,13 +1,17 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,14 +21,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
@@ -44,7 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -57,36 +67,28 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ChartColumn
+import me.rerere.hugeicons.stroke.AiMagic
+import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.hugeicons.stroke.Cancel01
+import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.FolderAdd
-import me.rerere.hugeicons.stroke.Image02
-import me.rerere.hugeicons.stroke.ImageToVideo
-import me.rerere.hugeicons.stroke.InLove
-import me.rerere.hugeicons.stroke.LanguageCircle
-import me.rerere.hugeicons.stroke.Login03
-import me.rerere.hugeicons.stroke.LookTop
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.Sorting01
-import me.rerere.hugeicons.stroke.Sparkles
 import me.rerere.hugeicons.stroke.Tick01
-import me.rerere.hugeicons.stroke.TransactionHistory
-import me.rerere.hugeicons.stroke.UserCircle
-import me.rerere.rikkahub.LocalKaitHubAccountChat
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Folder
 import me.rerere.rikkahub.data.repository.ConversationRepository
-import me.rerere.rikkahub.ui.components.ai.AssistantPicker
-import me.rerere.rikkahub.ui.components.ui.BackupReminderCard
-import me.rerere.rikkahub.ui.components.ui.Greeting
+import me.rerere.rikkahub.ui.components.ai.AssistantPickerSheet
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import androidx.compose.ui.draw.clip
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
@@ -97,10 +99,8 @@ import me.rerere.ui.toast.ToastType
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.useEditState
-import me.rerere.rikkahub.ui.modifier.onClick
+import me.rerere.rikkahub.utils.mirrorForRtl
 import me.rerere.rikkahub.utils.navigateToChatPage
-import me.rerere.rikkahub.utils.toDp
-import me.rerere.ui.components.Tooltip
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
@@ -112,6 +112,7 @@ internal fun ChatDrawerContent(
     settings: Settings,
     current: Conversation,
     tab: KaitHubTab,
+    onClose: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -169,94 +170,128 @@ internal fun ChatDrawerContent(
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
 
-    // Menu popup 状态
     var showMenuPopup by remember { mutableStateOf(false) }
+    var showAssistantPicker by remember { mutableStateOf(false) }
+    val screenSize = LocalWindowInfo.current.containerDpSize
+    val scrollableHeader = screenSize.height < 640.dp
+    val assistant = settings.getCurrentAssistant()
 
-    // 矮屏（如手表、横屏手机）上顶部固定会把会话列表挤没，改为跟随列表一起滚动
-    val windowHeight = LocalWindowInfo.current.containerDpSize.height
-    val scrollableHeader = windowHeight < 640.dp
+    fun open(screen: Screen) {
+        onClose?.invoke()
+        navController.navigate(screen)
+    }
 
-    // 抽屉顶部：更新/备份提醒、用户信息、常用入口和文件夹栏
     val drawerHeader: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            KaitHubAccountButton(navController, signedIn = account != null)
-            KaitHubNavigation(tab, Modifier.padding(horizontal = 8.dp))
-            if (!LocalKaitHubAccountChat.current) {
-                BackupReminderCard(
-                    settings = settings,
-                    onClick = { navController.navigate(Screen.Backup) },
-                )
-            }
-
-            // 用户头像和昵称自定义区域
+        val palette = MaterialTheme.colorScheme
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                UIAvatar(
-                    name = displayName,
-                    value = display.userAvatar,
-                    onUpdate = { newAvatar ->
-                        vm.updateSettings {
-                            it.copy(
-                                displaySetting = it.displaySetting.copy(
-                                    userAvatar = newAvatar
-                                )
-                            )
-                        }
-                    },
-                    modifier = Modifier.size(50.dp),
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = palette.primaryContainer,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable {
-                                nicknameEditState.open(settings.displaySetting.userNickname)
-                            }
-                        )
-
-                        Icon(
-                            imageVector = HugeIcons.PencilEdit01,
-                            contentDescription = "Edit",
-                            modifier = Modifier
-                                .onClick {
-                                    nicknameEditState.open(settings.displaySetting.userNickname)
-                                }
-                                .size(LocalTextStyle.current.fontSize.toDp())
-                        )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("K", style = MaterialTheme.typography.titleLarge, color = palette.primary)
                     }
-                    Greeting(
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                }
+                Text(
+                    text = stringResource(R.string.app_name),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                if (onClose != null) {
+                    IconButton(onClick = onClose) {
+                        Icon(HugeIcons.Cancel01, stringResource(R.string.kaithub_work_file_close))
+                    }
                 }
             }
 
-            DrawerActions(navController = navController)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        onClose?.invoke()
+                        navigateToChatPage(navController)
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = ButtonDefaults.ContentPadding,
+                ) {
+                    Icon(HugeIcons.PencilEdit01, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.chat_page_new_chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(
+                    onClick = { open(Screen.MessageSearch) },
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = palette.surfaceContainerHigh),
+                ) {
+                    Icon(HugeIcons.Search01, stringResource(R.string.chat_page_search_chats))
+                }
+            }
 
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                KaitHubTab.entries.forEach { destination ->
+                    DrawerTab(destination, selected = tab == destination) {
+                        onClose?.invoke()
+                        if (tab != destination) navController.showPrimaryTab(destination.route)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = palette.outlineVariant)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(
+                    stringResource(R.string.kaithub_drawer_recent),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.primary,
+                )
+                ConversationSortButton(
+                    sortOrder = settings.displaySetting.conversationSortOrder,
+                    onSortOrderChange = { sortOrder ->
+                        vm.updateSettings {
+                            it.copy(displaySetting = it.displaySetting.copy(conversationSortOrder = sortOrder))
+                        }
+                        scope.launch { conversationListState.scrollToItem(0) }
+                    },
+                )
+                Box {
+                    IconButton(onClick = { showMenuPopup = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(HugeIcons.MoreVertical, stringResource(R.string.menu), Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = showMenuPopup, onDismissRequest = { showMenuPopup = false }) {
+                        val shortcuts = listOf(
+                            R.string.kaithub_drawer_new_folder to { showCreateFolderDialog = true },
+                            R.string.kaithub_drawer_choose_assistant to { showAssistantPicker = true },
+                            R.string.assistant_page_title to { open(Screen.Assistant) },
+                            R.string.kaithub_history_title to { open(Screen.History) },
+                            R.string.chat_page_menu_ai_translator to { open(Screen.Translator) },
+                            R.string.chat_page_menu_image_generation to { open(Screen.ImageGen) },
+                            R.string.favorite_page_title to { open(Screen.Favorite) },
+                            R.string.stats_page_title to { open(Screen.Stats) },
+                            R.string.chat_page_edit_nickname to {
+                                nicknameEditState.open(settings.displaySetting.userNickname)
+                            },
+                        )
+                        shortcuts.forEach { (label, action) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                onClick = {
+                                    showMenuPopup = false
+                                    action()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            if (folders.isNotEmpty()) {
                 FolderBar(
                     folders = folders,
                     selectedFolderId = selectedFolderId,
@@ -264,37 +299,21 @@ internal fun ChatDrawerContent(
                     onCreate = { showCreateFolderDialog = true },
                     onRename = { folderToRename = it },
                     onDelete = { folderToDelete = it },
-                    modifier = Modifier.weight(1f),
-                )
-
-                ConversationSortButton(
-                    sortOrder = settings.displaySetting.conversationSortOrder,
-                    onSortOrderChange = { sortOrder ->
-                        vm.updateSettings {
-                            it.copy(
-                                displaySetting = it.displaySetting.copy(
-                                    conversationSortOrder = sortOrder
-                                )
-                            )
-                        }
-                        // 换排序后回到顶部，否则会停留在原来滚动到的位置
-                        scope.launch { conversationListState.scrollToItem(0) }
-                    },
                 )
             }
         }
     }
 
     ModalDrawerSheet(
-        modifier = Modifier.width(300.dp)
+        modifier = Modifier.width(minOf(320.dp, screenSize.width * 0.82f)),
+        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier.padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (!scrollableHeader) {
-                drawerHeader()
-            }
+            if (!scrollableHeader) drawerHeader()
 
             ConversationList(
                 current = current,
@@ -306,6 +325,7 @@ internal fun ChatDrawerContent(
                     .fillMaxWidth()
                     .weight(1f),
                 onClick = {
+                    onClose?.invoke()
                     navigateToChatPage(navController, it.id)
                 },
                 onRegenerateTitle = {
@@ -339,117 +359,94 @@ internal fun ChatDrawerContent(
                 )
             }
 
-            // 助手选择器
-            AssistantPicker(
-                settings = settings,
-                onSelectAssistant = { assistant ->
-                    val updateJob = vm.updateSettings { it.copy(assistantId = assistant.id) }
-                    scope.launch {
-                        updateJob.join()
-                        val id = if (context.readBooleanPreference("create_new_conversation_on_start", true)) {
-                            Uuid.random()
-                        } else {
-                            repo.getConversationsOfAssistant(assistant.id)
-                                .first()
-                                .firstOrNull()
-                                ?.id ?: Uuid.random()
-                        }
-                        navigateToChatPage(navigator = navController, chatId = id)
-                    }
-                },
+            Surface(
+                onClick = { open(Screen.AssistantDetail(assistant.id.toString())) },
                 modifier = Modifier.fillMaxWidth(),
-                onClickSetting = {
-                    val currentAssistantId = settings.assistantId
-                    navController.navigate(Screen.AssistantDetail(id = currentAssistantId.toString()))
-                }
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
-                DrawerAction(
-                    icon = {
-                        Icon(
-                            imageVector = HugeIcons.LookTop,
-                            contentDescription = stringResource(R.string.assistant_page_title)
-                        )
-                    },
-                    label = {
-                        Text(stringResource(R.string.assistant_page_title))
-                    },
-                    onClick = {
-                        navController.navigate(Screen.Assistant)
-                    },
-                )
-
-                Box {
-                    DrawerAction(
-                        icon = {
-                            Icon(HugeIcons.Sparkles, "Menu")
-                        },
-                        label = {
-                            Text(stringResource(R.string.menu))
-                        },
-                        onClick = {
-                            showMenuPopup = true
-                        },
+                Row(
+                    modifier = Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(HugeIcons.AiMagic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.kaithub_drawer_assistant_settings),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
                     )
-                    DropdownMenu(
-                        expanded = showMenuPopup,
-                        onDismissRequest = { showMenuPopup = false }
+                    Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp).mirrorForRtl())
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .clickable { open(Screen.KaitHubAccount) },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_page_menu_image_generation)) },
-                            leadingIcon = { Icon(HugeIcons.Image02, null) },
-                            onClick = {
-                                showMenuPopup = false
-                                navController.navigate(Screen.ImageGen)
-                            }
+                        UIAvatar(
+                            name = displayName,
+                            value = display.userAvatar,
+                            modifier = Modifier.size(32.dp),
+                            onClick = if (account != null) ({ open(Screen.KaitHubAccount) }) else null,
+                            onUpdate = if (account == null) {
+                                { avatar ->
+                                    vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(userAvatar = avatar)) }
+                                }
+                            } else null,
+                        )
+                        Text(
+                            if (account == null) stringResource(R.string.kaithub_account_sign_in) else displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    IconButton(
+                        onClick = { open(Screen.Setting) },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    ) {
+                        Icon(HugeIcons.Settings03, stringResource(R.string.settings), Modifier.size(20.dp))
+                    }
                 }
-
-                DrawerAction(
-                    icon = {
-                        Icon(HugeIcons.InLove, stringResource(R.string.favorite_page_title))
-                    },
-                    label = {
-                        Text(stringResource(R.string.favorite_page_title))
-                    },
-                    onClick = {
-                        navController.navigate(Screen.Favorite)
-                    },
-                )
-
-                DrawerAction(
-                    icon = {
-                        Icon(HugeIcons.ChartColumn, "统计数据")
-                    },
-                    label = {
-                        Text("统计数据")
-                    },
-                    onClick = {
-                        navController.navigate(Screen.Stats)
-                    },
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                DrawerAction(
-                    icon = {
-                        Icon(HugeIcons.Settings03, null)
-                    },
-                    label = { Text(stringResource(R.string.settings)) },
-                    onClick = {
-                        navController.navigate(Screen.Setting)
-                    },
-                )
             }
         }
+    }
+
+    if (showAssistantPicker) {
+        AssistantPickerSheet(
+            settings = settings,
+            currentAssistant = assistant,
+            onAssistantSelected = { selected ->
+                showAssistantPicker = false
+                val update = vm.updateSettings { it.copy(assistantId = selected.id) }
+                scope.launch {
+                    update.join()
+                    val id = if (context.readBooleanPreference("create_new_conversation_on_start", true)) {
+                        Uuid.random()
+                    } else {
+                        repo.getConversationsOfAssistant(selected.id).first().firstOrNull()?.id ?: Uuid.random()
+                    }
+                    onClose?.invoke()
+                    navigateToChatPage(navController, id)
+                }
+            },
+            onDismiss = { showAssistantPicker = false },
+        )
     }
 
     // 昵称编辑对话框
@@ -725,109 +722,25 @@ internal fun ChatDrawerContent(
 }
 
 @Composable
-private fun KaitHubAccountButton(navController: Navigator, signedIn: Boolean) {
-    FilledTonalButton(
-        onClick = { navController.navigate(Screen.KaitHubAccount) { launchSingleTop = true } },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+private fun DrawerTab(tab: KaitHubTab, selected: Boolean, onClick: () -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .background(if (selected) palette.secondaryContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
     ) {
-        Icon(
-            imageVector = if (signedIn) HugeIcons.UserCircle else HugeIcons.Login03,
-            contentDescription = null,
-            modifier = Modifier.size(ButtonDefaults.IconSize),
-        )
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(
-            text = stringResource(if (signedIn) R.string.kaithub_account_title else R.string.kaithub_account_sign_in),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun DrawerActions(navController: Navigator) {
-    Column {
-        // 历史记录入口，行尾是搜索入口
-        DrawerEntry(
-            icon = HugeIcons.TransactionHistory,
-            text = stringResource(R.string.chat_page_history),
-            onClick = { navController.navigate(Screen.History) },
-            trailingIcon = HugeIcons.Search01,
-            trailingDescription = stringResource(R.string.chat_page_search_chats),
-            onTrailingClick = { navController.navigate(Screen.MessageSearch) },
-        )
-
-        // 媒体创作入口
-        DrawerEntry(
-            icon = HugeIcons.ImageToVideo,
-            text = stringResource(R.string.media_creation_title),
-            onClick = { navController.navigate(Screen.MediaCreationSessions) },
-        )
-
-        // 翻译入口
-        DrawerEntry(
-            icon = HugeIcons.LanguageCircle,
-            text = stringResource(R.string.chat_page_menu_ai_translator),
-            onClick = { navController.navigate(Screen.Translator) },
-        )
-    }
-}
-
-@Composable
-private fun DrawerEntry(
-    icon: ImageVector,
-    text: String,
-    onClick: () -> Unit,
-    trailingIcon: ImageVector? = null,
-    trailingDescription: String? = null,
-    onTrailingClick: () -> Unit = {},
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+        if (selected) {
+            Box(Modifier.matchParentSize()) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(palette.primary))
             }
-            if (trailingIcon != null) {
-                // 不用 IconButton，它的 48dp 最小尺寸会把这一行撑得比其他行高
-                Box(
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onTrailingClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = trailingIcon,
-                        contentDescription = trailingDescription,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        }
+        Row(
+            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(tab.icon, null, Modifier.size(20.dp))
+            Text(stringResource(tab.label), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -856,36 +769,6 @@ private fun MemoryDreamingEntry(onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-        }
-    }
-}
-
-@Composable
-private fun DrawerAction(
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-    label: @Composable () -> Unit,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = CircleShape,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Tooltip(
-            tooltip = {
-                label()
-            }
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(10.dp)
-                    .size(20.dp),
-            ) {
-                icon()
-            }
         }
     }
 }

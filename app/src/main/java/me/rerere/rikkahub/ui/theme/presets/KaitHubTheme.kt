@@ -29,7 +29,12 @@ val KaitHubThemePreset by lazy {
             onTertiaryContainer = Color(0xFFFFE6A7),
             background = Color(0xFF101010),
             surface = Color(0xFF101010),
-            surfaceContainer = Color(0xFF20201E),
+            surfaceContainerLowest = Color(0xFF131314),
+            surfaceContainerLow = Color(0xFF1B1B1D),
+            surfaceContainer = Color(0xFF222224),
+            surfaceContainerHigh = Color(0xFF303032),
+            surfaceContainerHighest = Color(0xFF373739),
+            outlineVariant = Color(0xFF39393D),
         ),
     )
 }

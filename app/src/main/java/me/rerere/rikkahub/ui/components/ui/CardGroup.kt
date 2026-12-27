@@ -1,25 +1,22 @@
 package me.rerere.rikkahub.ui.components.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
@@ -31,7 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -45,10 +41,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.utils.mirrorForRtl
 
 private val CardGroupCorner = 20.dp
-private val CardGroupItemSpacing = 2.dp
 private val CardGroupInnerCorner = 4.dp
 
 private data class CardGroupItem(
@@ -176,8 +174,8 @@ fun cardGroupItemShape(index: Int, count: Int): Shape {
 fun CardGroupIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    containerColor: Color = Color.Transparent,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val animatedContainerColor by animateColorAsState(
         targetValue = containerColor,
@@ -189,8 +187,8 @@ fun CardGroupIcon(
     )
     Box(
         modifier = modifier
-            .size(40.dp)
-            .background(animatedContainerColor, CircleShape),
+            .size(32.dp)
+            .background(animatedContainerColor, RoundedCornerShape(9.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -228,12 +226,9 @@ fun CardGroupValue(
 private fun CardGroupFormItem(
     item: CardGroupItem,
     formContent: @Composable ColumnScope.() -> Unit,
-    count: Int,
-    index: Int,
 ) {
     Surface(
         modifier = item.modifier.fillMaxWidth(),
-        shape = cardGroupItemShape(index, count),
         color = CustomColors.listItemColors.containerColor,
     ) {
         Column(
@@ -273,36 +268,22 @@ private fun CardGroupFormItem(
 @Composable
 private fun CardGroupListItem(
     item: CardGroupItem,
-    count: Int,
-    index: Int,
 ) {
-    val isFirst = index == 0
-    val isLast = index == count - 1
-
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
-    val topCorner by animateDpAsState(
-        targetValue = if (isPressed || count == 1 || isFirst) CardGroupCorner else CardGroupInnerCorner,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-    )
-    val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || count == 1 || isLast) CardGroupCorner else CardGroupInnerCorner,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-    )
+    val chevron: @Composable () -> Unit = {
+        Icon(
+            HugeIcons.ArrowRight01,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp).mirrorForRtl(),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 
     ListItem(
         headlineContent = item.headlineContent ?: {},
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            )
             .then(
                 if (item.onClick != null) {
                     Modifier.clickable(
@@ -315,7 +296,7 @@ private fun CardGroupListItem(
         overlineContent = item.overlineContent,
         supportingContent = item.supportingContent,
         leadingContent = item.leadingContent,
-        trailingContent = item.trailingContent,
+        trailingContent = item.trailingContent ?: chevron.takeIf { item.onClick != null },
         colors = item.colors ?: CustomColors.listItemColors,
     )
 }
@@ -339,16 +320,21 @@ fun CardGroup(
                 }
             }
         }
-        val count = scope.items.size
-        scope.items.fastForEachIndexed { index, item ->
-            val formContent = item.formContent
-            if (formContent != null) {
-                CardGroupFormItem(item = item, formContent = formContent, count = count, index = index)
-            } else {
-                CardGroupListItem(item = item, count = count, index = index)
-            }
-            if (index != count - 1) {
-                Spacer(modifier = Modifier.height(CardGroupItemSpacing))
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(CardGroupCorner))
+                .background(CustomColors.listItemColors.containerColor),
+        ) {
+            scope.items.fastForEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                val formContent = item.formContent
+                if (formContent != null) {
+                    CardGroupFormItem(item = item, formContent = formContent)
+                } else {
+                    CardGroupListItem(item = item)
+                }
             }
         }
     }

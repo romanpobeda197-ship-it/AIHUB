@@ -250,6 +250,7 @@ internal fun ChatPage(
                         drawerVm = drawerVm,
                         settings = setting,
                         tab = tab,
+                        onClose = { scope.launch { drawerState.close() } },
                     )
                 }
             ) {

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,12 +35,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
-import me.rerere.rikkahub.ui.components.ui.permission.LocalNetworkPermissionCard
-import me.rerere.rikkahub.ui.components.ui.permission.NotificationPermissionCard
-import me.rerere.rikkahub.ui.components.ui.permission.rememberLocalNetworkPermissionState
-import me.rerere.rikkahub.ui.components.ui.permission.rememberNotificationPermissionState
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
@@ -49,15 +45,13 @@ import org.koin.compose.koinInject
 
 @Composable
 internal fun AdvancedSettingPage(forAccount: Boolean) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val navController = LocalNavController.current
     val filesManager: FilesManager = koinInject()
-    val localNetworkPermission = rememberLocalNetworkPermissionState()
-    val notificationPermission = rememberNotificationPermissionState()
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            KaitHubTopBar(
                 title = {
                     Text(stringResource(R.string.kaithub_settings_advanced))
                 },
@@ -76,18 +70,6 @@ internal fun AdvancedSettingPage(forAccount: Boolean) {
             contentPadding = innerPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (localNetworkPermission?.allRequiredPermissionsGranted == false) {
-                item("localNetworkPermission") {
-                    LocalNetworkPermissionCard(permissionState = localNetworkPermission)
-                }
-            }
-
-            if (notificationPermission?.allRequiredPermissionsGranted == false) {
-                item("notificationPermission") {
-                    NotificationPermissionCard(permissionState = notificationPermission)
-                }
-            }
-
             item("generalSettings") {
                 val containerColor = MaterialTheme.colorScheme.primaryContainer
                 val contentColor = MaterialTheme.colorScheme.onPrimaryContainer

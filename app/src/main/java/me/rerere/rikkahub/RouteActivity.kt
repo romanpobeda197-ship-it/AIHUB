@@ -133,6 +133,7 @@ import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationPage
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationSessionsPage
 import me.rerere.rikkahub.ui.pages.search.SearchPage
 import me.rerere.rikkahub.ui.pages.setting.SettingAboutPage
+import me.rerere.rikkahub.ui.pages.setting.KaitHubAccessSettingsPage
 import me.rerere.rikkahub.ui.pages.setting.KaitHubAccountPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesThemePage
@@ -557,11 +558,15 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.Setting> {
-                                SettingPage(forAccount = forAccount)
+                                SettingPage()
                             }
 
                             entry<Screen.SettingAdvanced> {
                                 AdvancedSettingPage(forAccount = forAccount)
+                            }
+
+                            entry<Screen.KaitHubAccessSettings> { key ->
+                                KaitHubAccessSettingsPage(security = key.security)
                             }
 
                             entry<Screen.KaitHubAccount> {
@@ -853,6 +858,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object KaitHubAccount : Screen
+
+    @Serializable
+    data class KaitHubAccessSettings(val security: Boolean = false) : Screen
 
     @Serializable
     data object Backup : Screen

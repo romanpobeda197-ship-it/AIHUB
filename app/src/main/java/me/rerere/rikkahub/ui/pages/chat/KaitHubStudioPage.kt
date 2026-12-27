@@ -34,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +47,7 @@ import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.CloudServer
 import me.rerere.hugeicons.stroke.ComputerTerminal01
-import me.rerere.hugeicons.stroke.FolderCode
+import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.Settings03
@@ -59,19 +61,20 @@ import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.utils.base64Encode
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
-private enum class StudioSection(val label: Int, val icon: ImageVector) {
-    PROJECTS(R.string.kaithub_studio_projects, HugeIcons.FolderCode),
-    TERMINAL(R.string.kaithub_studio_terminal, HugeIcons.ComputerTerminal01),
-    MCP(R.string.kaithub_studio_plugins, HugeIcons.McpServer),
-    MEDIA(R.string.kaithub_studio_media, HugeIcons.Image02),
-    SITES(R.string.kaithub_studio_sites, HugeIcons.WebDesign01),
-    PLANS(R.string.kaithub_studio_plans, HugeIcons.Calendar03),
-    TASKS(R.string.kaithub_studio_tasks, HugeIcons.Clock01),
-    HISTORY(R.string.kaithub_history_title, HugeIcons.Bookshelf01),
+private enum class StudioSection(val label: Int, val icon: ImageVector, val accent: Color) {
+    PROJECTS(R.string.kaithub_studio_projects, HugeIcons.Folder01, Color(0xFFFFBD55)),
+    TERMINAL(R.string.kaithub_studio_terminal, HugeIcons.ComputerTerminal01, Color(0xFF72AAFF)),
+    MCP(R.string.kaithub_studio_plugins, HugeIcons.McpServer, Color(0xFF53D8DA)),
+    MEDIA(R.string.kaithub_studio_media, HugeIcons.Image02, Color(0xFFFF9EAA)),
+    SITES(R.string.kaithub_studio_sites, HugeIcons.WebDesign01, Color(0xFF8DD2FF)),
+    PLANS(R.string.kaithub_studio_plans, HugeIcons.Calendar03, Color(0xFFD8B2FF)),
+    TASKS(R.string.kaithub_studio_tasks, HugeIcons.Clock01, Color(0xFF83E6B9)),
+    HISTORY(R.string.kaithub_history_title, HugeIcons.Bookshelf01, Color(0xFFFFB49A)),
 }
 
 @Composable
@@ -81,6 +84,7 @@ internal fun KaitHubStudioPage() {
     var query by rememberSaveable { mutableStateOf("") }
     var selectTerminal by rememberSaveable { mutableStateOf(false) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
+    val dark = LocalDarkMode.current
     val sitePrompt = stringResource(R.string.kaithub_studio_site_prompt)
     val sections = StudioSection.entries.map { it to stringResource(it.label) }
         .filter { (_, title) -> title.contains(query.trim(), ignoreCase = true) }
@@ -155,15 +159,16 @@ internal fun KaitHubStudioPage() {
                         modifier = Modifier.heightIn(min = 92.dp).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val accent = if (dark) section.accent else lerp(section.accent, Color.Black, 0.53f)
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = lerp(MaterialTheme.colorScheme.surface, section.accent, if (dark) 0.18f else 0.24f),
+                            contentColor = accent,
                         ) {
                             Icon(
                                 section.icon,
                                 contentDescription = null,
                                 modifier = Modifier.padding(6.dp).size(18.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2,

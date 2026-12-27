@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +73,7 @@ fun LocalNetworkPermissionCard(
 fun NotificationPermissionCard(
     permissionState: PermissionState,
     modifier: Modifier = Modifier,
+    managePermission: Boolean = true,
 ) {
     PermissionRequestCard(
         permissionState = permissionState,
@@ -81,6 +81,7 @@ fun NotificationPermissionCard(
         title = stringResource(R.string.permission_notification),
         description = stringResource(R.string.permission_notification_card_desc),
         modifier = modifier,
+        managePermission = managePermission,
     )
 }
 
@@ -91,32 +92,32 @@ private fun PermissionRequestCard(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
+    managePermission: Boolean = true,
 ) {
-    PermissionManager(permissionState = permissionState)
+    if (managePermission) PermissionManager(permissionState = permissionState)
 
     Surface(
         onClick = { permissionState.requestPermissions() },
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
-                    .background(MaterialTheme.colorScheme.tertiary, MaterialShapes.Cookie9Sided.toShape()),
+                    .size(32.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.onTertiary,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Column(
@@ -125,11 +126,12 @@ private fun PermissionRequestCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

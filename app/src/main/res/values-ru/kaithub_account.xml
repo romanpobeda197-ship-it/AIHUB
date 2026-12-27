@@ -116,4 +116,19 @@
   <string name="kaithub_studio_find">Найти инструмент</string>
   <string name="kaithub_studio_no_matches">Ничего не найдено</string>
   <string name="kaithub_studio_terminal_empty">Включите терминал в локальном проекте или добавьте проект с SSH.</string>
+  <string name="kaithub_drawer_recent">Недавние чаты</string>
+  <string name="kaithub_drawer_new_folder">Новая папка</string>
+  <string name="kaithub_drawer_choose_assistant">Выбрать ассистента</string>
+  <string name="kaithub_drawer_assistant_settings">Настройки ассистента</string>
+  <string name="kaithub_settings_search">Поиск в настройках</string>
+  <string name="kaithub_settings_account">Учётная запись</string>
+  <string name="kaithub_settings_app">Приложение</string>
+  <string name="kaithub_settings_tools">Кэт и инструменты</string>
+  <string name="kaithub_settings_interface">Интерфейс</string>
+  <string name="kaithub_settings_voice">Голос</string>
+  <string name="kaithub_settings_security">Безопасность</string>
+  <string name="kaithub_settings_assistant_memory">Ассистент и память</string>
+  <string name="kaithub_settings_network_permissions">Сеть и разрешения</string>
+  <string name="kaithub_settings_android_permissions">Разрешения Android</string>
+  <string name="kaithub_settings_no_results">Настройки не найдены</string>
 </resources>
