@@ -14,6 +14,9 @@ import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
+import me.rerere.rikkahub.data.model.KaitHubChatMode
+import me.rerere.rikkahub.data.model.kaitHubMode
+import me.rerere.rikkahub.data.model.withKaitHubMode
 import me.rerere.rikkahub.data.model.withAssistantUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +26,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KaitHubWorkModeTest {
+    @Test
+    fun `Canvas persists per conversation and survives assistant edits`() {
+        val settings = Settings()
+        val assistant = settings.getCurrentAssistant()
+        val chat = Conversation(assistantId = assistant.id, messageNodes = emptyList())
+
+        val canvas = chat.withKaitHubMode(settings, KaitHubChatMode.CANVAS)
+            .withAssistantUpdate(assistant.copy(enableWebSearch = true), settings)
+        val roundTrip = Json.decodeFromString(
+            ConversationConfig.serializer(),
+            Json.encodeToString(ConversationConfig.serializer(), checkNotNull(canvas.config)),
+        )
+
+        assertEquals(KaitHubChatMode.CHAT, chat.config.kaitHubMode)
+        assertEquals(KaitHubChatMode.WORK, ConversationConfig(workMode = true).kaitHubMode)
+        assertTrue(roundTrip.workMode)
+        assertEquals(KaitHubChatMode.CANVAS, roundTrip.kaitHubMode)
+        assertEquals(KaitHubChatMode.WORK, canvas.withKaitHubMode(settings, KaitHubChatMode.WORK).config.kaitHubMode)
+        assertEquals(KaitHubChatMode.CHAT, canvas.withKaitHubMode(settings, KaitHubChatMode.CHAT).config.kaitHubMode)
+    }
+
     @Test
     fun existingChatConfigurationDefaultsToChat() {
         val config = Json.decodeFromString(ConversationConfig.serializer(), "{}")

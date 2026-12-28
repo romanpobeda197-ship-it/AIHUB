@@ -23,57 +23,58 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Files02
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.MessageAdd01
+import me.rerere.hugeicons.stroke.WebDesign01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.model.KaitHubChatMode
+
+internal val KaitHubChatMode.label
+    get() = when (this) {
+        KaitHubChatMode.CHAT -> R.string.kaithub_mode_chat
+        KaitHubChatMode.WORK -> R.string.kaithub_mode_work
+        KaitHubChatMode.CANVAS -> R.string.kaithub_mode_canvas
+    }
+
+private val KaitHubChatMode.icon
+    get() = when (this) {
+        KaitHubChatMode.CHAT -> HugeIcons.MessageAdd01
+        KaitHubChatMode.WORK -> HugeIcons.Files02
+        KaitHubChatMode.CANVAS -> HugeIcons.WebDesign01
+    }
 
 @Composable
 internal fun ChatModeChooser(
-    workMode: Boolean,
+    mode: KaitHubChatMode,
     enabled: Boolean,
-    onModeChange: (Boolean) -> Unit,
+    onModeChange: (KaitHubChatMode) -> Unit,
     onConnections: () -> Unit,
 ) {
     var showModes by remember { mutableStateOf(false) }
-    val chat = stringResource(R.string.kaithub_mode_chat)
-    val work = stringResource(R.string.kaithub_mode_work)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilterChip(
-                selected = workMode,
+                selected = mode.usesWorkTools,
                 enabled = enabled,
                 onClick = { showModes = true },
-                label = { Text(if (workMode) work else chat) },
-                leadingIcon = {
-                    Icon(
-                        if (workMode) HugeIcons.Files02 else HugeIcons.MessageAdd01,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
+                label = { Text(stringResource(mode.label)) },
+                leadingIcon = { Icon(mode.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 shape = CircleShape,
             )
             DropdownMenu(expanded = showModes, onDismissRequest = { showModes = false }) {
-                DropdownMenuItem(
-                    text = { Text(chat) },
-                    leadingIcon = { Icon(HugeIcons.MessageAdd01, null) },
-                    enabled = enabled,
-                    onClick = {
-                        showModes = false
-                        onModeChange(false)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(work) },
-                    leadingIcon = { Icon(HugeIcons.Files02, null) },
-                    enabled = enabled,
-                    onClick = {
-                        showModes = false
-                        onModeChange(true)
-                    },
-                )
+                KaitHubChatMode.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(option.label)) },
+                        leadingIcon = { Icon(option.icon, null) },
+                        enabled = enabled,
+                        onClick = {
+                            showModes = false
+                            onModeChange(option)
+                        },
+                    )
+                }
             }
         }
-        if (workMode) {
+        if (mode.usesWorkTools) {
             IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp)) {
                 Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections))
             }

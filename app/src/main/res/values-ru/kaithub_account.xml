@@ -165,4 +165,8 @@
   <string name="kaithub_rhythm_image">Иллюстрация %1$d</string>
   <string name="kaithub_rhythm_save_image">Сохранить картинку</string>
   <string name="kaithub_rhythm_running">Выполняется</string>
+  <string name="kaithub_mode_canvas">Canvas</string>
+  <string name="kaithub_canvas_input">Опишите, что создать в Canvas</string>
+  <string name="kaithub_empty_reply_retry">Модель вернула пустой ответ. Повторяю запрос…</string>
+  <string name="kaithub_empty_reply_error">Модель вернула пустой ответ. Повторите запрос или выберите другую модель.</string>
 </resources>

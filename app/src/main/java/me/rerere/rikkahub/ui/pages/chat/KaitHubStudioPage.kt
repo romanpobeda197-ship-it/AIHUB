@@ -143,7 +143,7 @@ internal fun KaitHubStudioPage() {
                                     navigator.clearAndNavigate(Screen.Chat(
                                         id = Uuid.random().toString(),
                                         text = sitePrompt.base64Encode(),
-                                        startInWork = true,
+                                        startInCanvas = true,
                                     ))
                                 }
                             }

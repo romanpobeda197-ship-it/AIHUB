@@ -24,6 +24,7 @@ data class AgentRequest(
     /** 最多请求模型的次数 */
     val maxSteps: Int = 256,
     val retry: RetryPolicy = RetryPolicy.NONE,
+    val recoverEmptyResponse: Boolean = false,
 )
 
 /** 调用方在循环各个节点上的介入点 */
@@ -70,12 +71,16 @@ data class StepRequest(
     val params: TextGenerationParams,
 )
 
+class EmptyAgentResponseException : IllegalStateException("The model returned no answer or tool call")
+
 sealed interface AgentEvent {
     /** 本轮助手消息的最新内容，整次运行 id 不变 */
     data class MessageUpdated(val message: UIMessage) : AgentEvent
 
     /** 请求失败，即将重试；之后再收到 [MessageUpdated] 说明重试的请求已经返回内容 */
     data class Retrying(val attempt: RetryAttempt) : AgentEvent
+
+    data object RetryingEmptyResponse : AgentEvent
 
     /** 运行结束，总是最后一个事件；出错时直接抛出异常，不会发出这个事件 */
     data class Finished(val message: UIMessage, val reason: AgentFinishReason) : AgentEvent

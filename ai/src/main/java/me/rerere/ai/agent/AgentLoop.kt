@@ -9,11 +9,14 @@ import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.finishReasoning
+import me.rerere.ai.ui.isEmptyInputMessage
+import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.ai.util.json
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -96,12 +99,18 @@ internal class AgentLoop(
             parts = emptyList(),
             modelId = params.model.id,
         )
-        val generated = if (request.stream) {
+        var generated = if (request.stream) {
             stream(step.messages, params, base)
         } else {
             generate(step.messages, params, base)
         }
-        update(hooks.finishStep(generated, newPartsFrom = base.parts.size).copy(finishedAt = now()))
+        if (request.recoverEmptyResponse && request.stream && !generated.hasAnswer()) {
+            events.emit(AgentEvent.RetryingEmptyResponse)
+            generated = generate(step.messages, params, base)
+        }
+        val finished = hooks.finishStep(generated, newPartsFrom = base.parts.size)
+        if (request.recoverEmptyResponse && !finished.hasAnswer()) throw EmptyAgentResponseException()
+        update(finished.copy(finishedAt = now()))
     }
 
     // 续写普通回复时最后一个 part 不是执行完的工具或通知，这时追加会把续写变成新的一轮
@@ -129,9 +138,11 @@ internal class AgentLoop(
                 val handler = StreamChunkHandler(params.model)
                 var attempt = stepStart
                 var firstChunk: TimeMark? = null
+                var filtered = false
                 request.provider.streamText(request.providerSetting, messages, params).collect { chunk ->
                     try {
                         val mark = firstChunk ?: TimeSource.Monotonic.markNow().also { firstChunk = it }
+                        if (chunk is StreamChunk.Finish && chunk.finishReason == "content_filter") filtered = true
                         attempt = handler.handle(listOf(attempt), chunk).single()
                         preview(attempt.withStepStats(base, mark.elapsedNow()), newPartsFrom = base.parts.size)
                     } catch (e: CancellationException) {
@@ -140,6 +151,9 @@ internal class AgentLoop(
                         // 合并失败或下游处理失败都不是网络故障，不能重放模型请求
                         throw StreamChunkHandlingException(e)
                     }
+                }
+                if (request.recoverEmptyResponse && filtered && !attempt.hasAnswer()) {
+                    throw EmptyAgentResponseException()
                 }
                 attempt.withStepStats(base, firstChunk?.elapsedNow() ?: Duration.ZERO)
             }
@@ -229,11 +243,22 @@ internal class AgentLoop(
 
     // 生成中途的内容只发给调用方，这一步结束前循环内部一直基于原始内容合并
     private suspend fun preview(generating: UIMessage, newPartsFrom: Int) {
-        events.emit(AgentEvent.MessageUpdated(hooks.previewStep(generating, newPartsFrom)))
+        val preview = hooks.previewStep(generating, newPartsFrom)
+        if (!request.recoverEmptyResponse || !preview.parts.isEmptyUIMessage()) {
+            events.emit(AgentEvent.MessageUpdated(preview))
+        }
     }
 
     private suspend fun finish(reason: AgentFinishReason) {
         events.emit(AgentEvent.Finished(checkNotNull(message), reason))
+    }
+}
+
+private fun UIMessage.hasAnswer(): Boolean = !parts.isEmptyInputMessage() || parts.any {
+    when (it) {
+        is UIMessagePart.Tool -> it.toolName.isNotBlank()
+        is UIMessagePart.ServerTool -> true
+        else -> false
     }
 }
 

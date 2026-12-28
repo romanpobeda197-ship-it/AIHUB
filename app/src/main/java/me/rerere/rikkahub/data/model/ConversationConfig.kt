@@ -34,7 +34,31 @@ data class ConversationConfig(
     val workMode: Boolean = false,
     val manualSharedModel: Boolean = false,
     val allowSharedModelFallback: Boolean = false,
+    val canvasMode: Boolean = false,
 )
+
+internal enum class KaitHubChatMode {
+    CHAT, WORK, CANVAS;
+
+    val usesWorkTools: Boolean get() = this != CHAT
+}
+
+/** Older conversations have only workMode. Canvas also keeps workMode true for old clients. */
+internal val ConversationConfig?.kaitHubMode: KaitHubChatMode
+    get() = when {
+        this?.canvasMode == true -> KaitHubChatMode.CANVAS
+        this?.workMode == true -> KaitHubChatMode.WORK
+        else -> KaitHubChatMode.CHAT
+    }
+
+internal fun Conversation.withKaitHubMode(settings: Settings, mode: KaitHubChatMode): Conversation {
+    if (config.kaitHubMode == mode) return this
+    val bound = bindConfig(settings)
+    return bound.copy(config = checkNotNull(bound.config).copy(
+        workMode = mode.usesWorkTools,
+        canvasMode = mode == KaitHubChatMode.CANVAS,
+    ))
+}
 
 // 内置搜索是模型的开关，不在助手上，由调用方另行填入
 private fun Assistant.toConversationConfig() = ConversationConfig(
@@ -74,6 +98,7 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
         copy(
             config = updated.toConversationConfig().copy(
                 workMode = config.workMode,
+                canvasMode = config.canvasMode,
                 manualSharedModel = config.manualSharedModel,
                 allowSharedModelFallback = config.allowSharedModelFallback,
                 builtInSearch = if (updated.chatModelId == config.chatModelId) {

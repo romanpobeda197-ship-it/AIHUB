@@ -165,4 +165,8 @@
   <string name="kaithub_rhythm_image">Illustration %1$d</string>
   <string name="kaithub_rhythm_save_image">Save image</string>
   <string name="kaithub_rhythm_running">Running</string>
+  <string name="kaithub_mode_canvas">Canvas</string>
+  <string name="kaithub_canvas_input">Describe the page or app to build</string>
+  <string name="kaithub_empty_reply_retry">Retrying after an empty reply…</string>
+  <string name="kaithub_empty_reply_error">The model returned an empty reply. Try sending again or choose another model.</string>
 </resources>

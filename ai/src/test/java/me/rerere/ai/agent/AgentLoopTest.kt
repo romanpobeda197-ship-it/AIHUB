@@ -68,6 +68,37 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `usage only stream retries once without emitting a blank reply`() = runTest {
+        provider.stream {
+            usage(prompt = 120, completion = 0)
+            finish()
+        }
+        provider.result(UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text("Canvas code"))))
+
+        val events = runToEnd(request().copy(recoverEmptyResponse = true))
+
+        assertEquals(2, provider.requests.size)
+        assertEquals(1, events.count { it == AgentEvent.RetryingEmptyResponse })
+        assertTrue(events.filterIsInstance<AgentEvent.MessageUpdated>().all { it.message.texts().isNotEmpty() })
+        assertEquals(listOf("Canvas code"), events.finished().message.texts())
+    }
+
+    @Test
+    fun `two empty provider replies report a failure instead of completion`() = runTest {
+        provider.stream { finish() }
+        provider.result(UIMessage(role = MessageRole.ASSISTANT, parts = emptyList()))
+
+        val events = mutableListOf<AgentEvent>()
+        val failure = runCatching {
+            runAgent(request().copy(recoverEmptyResponse = true), hooks).toList(events)
+        }.exceptionOrNull()
+
+        assertTrue(failure is EmptyAgentResponseException)
+        assertEquals(2, provider.requests.size)
+        assertEquals(listOf(AgentEvent.RetryingEmptyResponse), events)
+    }
+
+    @Test
     fun `reply without tool calls completes after one request`() = runTest {
         provider.stream {
             text("hello")

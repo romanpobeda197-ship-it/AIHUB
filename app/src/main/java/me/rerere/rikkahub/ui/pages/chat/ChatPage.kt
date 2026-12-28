@@ -86,6 +86,8 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.kaithub.workCanvasDocuments
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
+import me.rerere.rikkahub.data.model.KaitHubChatMode
+import me.rerere.rikkahub.data.model.kaitHubMode
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.isAwaitingToolApproval
@@ -125,7 +127,7 @@ internal fun ChatPage(
     files: List<Uri>,
     nodeId: Uuid? = null,
     tab: KaitHubTab = KaitHubTab.CHAT,
-    startInWork: Boolean = false,
+    initialMode: KaitHubChatMode? = null,
 ) {
     val vm: ChatVM = koinViewModel(
         parameters = {
@@ -186,8 +188,8 @@ internal fun ChatPage(
     val inputState = vm.inputState
 
     // 处理传入的 files 和 text 参数，和草稿的先后由 VM 决定
-    LaunchedEffect(files, text, startInWork) {
-        vm.applyIncomingContent(files, text?.base64Decode(), startInWork)
+    LaunchedEffect(files, text, initialMode) {
+        vm.applyIncomingContent(files, text?.base64Decode(), initialMode)
     }
 
     val chatListState = rememberLazyListState()
@@ -308,7 +310,8 @@ private fun ChatPageContent(
     val workspaceRepository: WorkspaceRepository = koinInject()
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
     val activeReplyId by vm.activeReplyId.collectAsStateWithLifecycle()
-    val workMode = conversation.config?.workMode == true
+    val chatMode = conversation.config.kaitHubMode
+    val workMode = chatMode.usesWorkTools
     val modelUnavailable = stringResource(R.string.model_list_select_model)
     val signedIn = LocalKaitHubProfile.current != null
     val generating = loadingJob != null
@@ -491,16 +494,19 @@ private fun ChatPageContent(
                         }
                         if (!previewMode) {
                             ChatModeChooser(
-                                workMode = workMode,
+                                mode = chatMode,
                                 enabled = loadingJob == null && !conversation.isAwaitingToolApproval,
-                                onModeChange = vm::updateWorkMode,
+                                onModeChange = vm::updateChatMode,
                                 onConnections = { showWorkConnections = true },
                             )
                         }
                     },
                     belowInput = { KaitHubNavigation(tab) },
-                    placeholder = if (tab == KaitHubTab.RHYTHM) R.string.kaithub_rhythm_prompt
-                        else R.string.chat_input_placeholder,
+                    placeholder = when {
+                        chatMode == KaitHubChatMode.CANVAS -> R.string.kaithub_canvas_input
+                        tab == KaitHubTab.RHYTHM -> R.string.kaithub_rhythm_prompt
+                        else -> R.string.chat_input_placeholder
+                    },
                 )
             },
             containerColor = Color.Transparent,
@@ -787,14 +793,11 @@ private fun TopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (rhythm || chatModel != null) {
-                        val mode = if (conversation.config?.workMode == true) {
-                            stringResource(R.string.kaithub_mode_work) + " · "
-                        } else {
-                            ""
-                        }
+                        val mode = conversation.config.kaitHubMode
+                        val modePrefix = if (mode.usesWorkTools) stringResource(mode.label) + " · " else ""
                         Text(
                             text = if (rhythm) stringResource(R.string.kaithub_rhythm_caption)
-                                else "$mode${chatModel?.displayName.orEmpty()}",
+                                else "$modePrefix${chatModel?.displayName.orEmpty()}",
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             color = LocalContentColor.current.copy(0.65f),

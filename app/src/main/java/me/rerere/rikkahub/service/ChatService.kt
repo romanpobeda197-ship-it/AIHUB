@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.ai.agent.EmptyAgentResponseException
 import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.AgentFinishReason
 import me.rerere.ai.agent.RetryAttempt
@@ -60,6 +61,8 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.kaithub.runningWorkAction
+import me.rerere.rikkahub.data.model.KaitHubChatMode
+import me.rerere.rikkahub.data.model.withKaitHubMode
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.bindConfig
@@ -792,12 +795,27 @@ class ChatService(
                             session.processingStatus.value = retryStatus(event.attempt)
                         }
 
+                        AgentEvent.RetryingEmptyResponse -> {
+                            session.processingStatus.value = context.getString(R.string.kaithub_empty_reply_retry)
+                        }
+
                         is AgentEvent.Finished -> {
                             Log.i(TAG, "runTurn: finished (${event.reason})")
                             finishReason = event.reason
                         }
                     }
                 }
+            } catch (e: EmptyAgentResponseException) {
+                val draftId = session.replyMessageId.value
+                if (draftId != null && target.continuedMessageId == null) {
+                    session.update { current ->
+                        val draft = current.getMessageNodeByMessageId(draftId)?.messages?.firstOrNull { it.id == draftId }
+                        if (draft?.parts?.none { it is UIMessagePart.Notice } == true) {
+                            current.deleteMessage(draftId) ?: current
+                        } else current
+                    }
+                }
+                throw e
             } finally {
                 withContext(NonCancellable) {
                     session.processingStatus.value = null
@@ -808,8 +826,8 @@ class ChatService(
                         AppEvent.ChatGenerationEnded(
                             conversationId = conversationId,
                             senderName = senderName,
-                            contentPreview = finished.currentMessages.lastOrNull()
-                                ?.toText()?.take(50)?.trim() ?: "",
+                            contentPreview = if (finishReason == null) null else finished.currentMessages.lastOrNull()
+                                ?.toText()?.take(50)?.trim().orEmpty(),
                         )
                     )
                 }
@@ -842,7 +860,10 @@ class ChatService(
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.inbox.pause()
             e.printStackTrace()
-            addError(e, conversationId, title = context.getString(R.string.error_title_generation))
+            val userError = if (e is EmptyAgentResponseException) {
+                IllegalStateException(context.getString(R.string.kaithub_empty_reply_error), e)
+            } else e
+            addError(userError, conversationId, title = context.getString(R.string.error_title_generation))
             Logging.log(TAG, "runTurn: $e")
             Logging.log(TAG, e.stackTraceToString())
             return TurnResult.Failed
@@ -1141,19 +1162,13 @@ class ChatService(
         }
     }
 
-    suspend fun updateChatWorkMode(conversationId: Uuid, enabled: Boolean) {
+    internal suspend fun updateChatMode(conversationId: Uuid, mode: KaitHubChatMode) {
         withLoadedSession(conversationId) { session ->
             val settings = settingsStore.awaitLoaded()
             session.updateMetadata(
                 transform = { current ->
-                    if ((current.config?.workMode == true) == enabled ||
-                        session.getJob()?.isActive == true || current.isAwaitingToolApproval
-                    ) {
-                        current
-                    } else {
-                        val configured = current.bindConfig(settings)
-                        configured.copy(config = configured.config?.copy(workMode = enabled))
-                    }
+                    if (session.getJob()?.isActive == true || current.isAwaitingToolApproval) current
+                    else current.withKaitHubMode(settings, mode)
                 },
                 persist = conversationRepo::updateConversationConfig,
             )

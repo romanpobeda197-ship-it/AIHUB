@@ -108,6 +108,7 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantMemoryPage
 import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantPromptPage
 import me.rerere.rikkahub.ui.pages.assistant.detail.AssistantRequestPage
 import me.rerere.rikkahub.ui.pages.backup.BackupPage
+import me.rerere.rikkahub.data.model.KaitHubChatMode
 import me.rerere.rikkahub.ui.pages.chat.ChatPage
 import me.rerere.rikkahub.ui.pages.chat.KaitHubStudioPage
 import me.rerere.rikkahub.ui.pages.chat.RhythmHome
@@ -489,7 +490,11 @@ class RouteActivity : ComponentActivity() {
                                     text = key.text,
                                     files = key.files.map { it.toUri() },
                                     nodeId = key.nodeId?.let { Uuid.parse(it) },
-                                    startInWork = key.startInWork,
+                                    initialMode = when {
+                                        key.startInCanvas -> KaitHubChatMode.CANVAS
+                                        key.startInWork -> KaitHubChatMode.WORK
+                                        else -> null
+                                    },
                                 )
                             }
 
@@ -806,6 +811,7 @@ sealed interface Screen : NavKey {
         val files: List<String> = emptyList(),
         val nodeId: String? = null,
         val startInWork: Boolean = false,
+        val startInCanvas: Boolean = false,
     ) : Screen
 
     @Serializable

@@ -129,6 +129,9 @@ fun ChatMessage(
     compactWorkDetails: Boolean = false,
 ) {
     val message = node.messages[node.selectIndex]
+    if (!loading && message.role == MessageRole.ASSISTANT && node.messages.size == 1 && message.parts.isEmptyUIMessage()) {
+        return
+    }
     if (message.isContextCheckpoint) {
         ChatMessageContextCheckpoint(
             message = message,

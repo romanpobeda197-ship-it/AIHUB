@@ -93,7 +93,8 @@ jobs:
             -PkaithubFinalRelease="$KAITHUB_FINAL_RELEASE" \
             -PkaithubPreviewVersion="$preview_version" \
             -PkaithubPreviewBuildNumber="$GITHUB_RUN_NUMBER" \
-            :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' "$assemble_task" --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
+            :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.kaithub.*' --tests 'me.rerere.rikkahub.data.sync.BackupAccountBoundaryTest' --tests 'me.rerere.rikkahub.data.files.ManagedFileRootTest' \
+            :ai:testDebugUnitTest --tests 'me.rerere.ai.agent.AgentLoopTest' "$assemble_task" --no-daemon --console=plain --info --stacktrace -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 2>&1 | tee build-evidence/build.log
           apk=$(find "app/build/outputs/apk/github/$variant" -name '*universal*.apk' -print -quit)
           test -n "$apk"
           build_tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)

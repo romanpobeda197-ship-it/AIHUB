@@ -42,6 +42,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.kaithub.rhythmChatId
+import me.rerere.rikkahub.data.model.KaitHubChatMode
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.ChatDraft
@@ -174,14 +175,14 @@ class ChatVM(
      * 分享/快捷方式带进来的文字和文件。每个 VM 只处理一次，避免旋转屏幕时重复填入；
      * 已经恢复出草稿时以草稿为准：进程被杀后重建页面，路由参数还在，但用户在草稿里可能已经改过了。
      */
-    fun applyIncomingContent(files: List<Uri>, text: String?, startInWork: Boolean = false) {
+    internal fun applyIncomingContent(files: List<Uri>, text: String?, initialMode: KaitHubChatMode? = null) {
         if (incomingContentHandled) return
         incomingContentHandled = true
-        if (files.isEmpty() && text.isNullOrEmpty() && !startInWork) return
+        if (files.isEmpty() && text.isNullOrEmpty() && initialMode == null) return
         viewModelScope.launch {
             if (draftRestored.await()) return@launch
-            if (startInWork && conversation.value.messageNodes.isEmpty()) {
-                chatService.updateChatWorkMode(_conversationId, enabled = true)
+            if (initialMode != null && conversation.value.messageNodes.isEmpty()) {
+                chatService.updateChatMode(_conversationId, initialMode)
             }
             if (files.isNotEmpty()) {
                 inputState.messageContent = withContext(Dispatchers.IO) { createIncomingParts(files) }
@@ -335,9 +336,9 @@ class ChatVM(
         viewModelScope.launch { chatService.updateChatModelFallback(_conversationId, enabled) }
     }
 
-    fun updateWorkMode(enabled: Boolean) {
+    internal fun updateChatMode(mode: KaitHubChatMode) {
         viewModelScope.launch {
-            chatService.updateChatWorkMode(_conversationId, enabled)
+            chatService.updateChatMode(_conversationId, mode)
         }
     }
 
