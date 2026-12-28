@@ -228,7 +228,10 @@ class ModelCatalogTest(unittest.TestCase):
             scenarios = (
                 ({}, "cheap", 1024, None),
                 ({"reasoning_effort": "low"}, "cheap", 1024, "low"),
-                ({"kaithub_work": True}, "strong", 2048, None),
+                ({"kaithub_work": True}, "strong", None, None),
+                ({"model": "cheap", "kaithub_work": True}, "cheap", None, None),
+                ({"model": "cheap", "kaithub_work": True, "max_completion_tokens": 8192}, "cheap", 8192, None),
+                ({"model": "cheap", "max_tokens": 8192}, "cheap", 2048, None),
                 ({"reasoning_effort": "high"}, "strong", 2048, "high"),
                 ({"reasoning_effort": "medium"}, "medium", 2048, "medium"),
                 ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "medium", 2048, None),
@@ -240,7 +243,7 @@ class ModelCatalogTest(unittest.TestCase):
                     reply = self.call("a", "POST", model_gateway.CHAT_PATH, json=dict(payload, **options))
                     self.assertEqual(reply.status_code, 200)
                     body = forwarded[-1]
-                    self.assertEqual((body["model"], body["max_tokens"], body.get("reasoning_effort")),
+                    self.assertEqual((body["model"], body.get("max_tokens"), body.get("reasoning_effort")),
                                      (model, limit, effort))
                     self.assertNotIn("kaithub_work", body)
 

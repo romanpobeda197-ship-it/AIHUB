@@ -15,6 +15,8 @@ import me.rerere.rikkahub.data.datastore.Settings
 import java.time.Instant
 import kotlin.uuid.Uuid
 
+private val titleWhitespace = Regex("""\s+""")
+
 @Serializable
 data class Conversation(
     val id: Uuid = Uuid.random(),
@@ -52,6 +54,21 @@ data class Conversation(
         get(): List<UIMessage> {
             return messageNodes.map { node -> node.messages[node.selectIndex] }
         }
+
+    internal val titleFromFirstMessage: String
+        get() {
+            val text = messageNodes.asSequence()
+                .mapNotNull { it.messages.getOrNull(it.selectIndex) }
+                .filter { it.role == MessageRole.USER && !it.isNoticeOnly }
+                .map { it.toText().trim() }
+                .firstOrNull { it.isNotBlank() }
+                ?: return ""
+            val singleLine = text.replace(titleWhitespace, " ")
+            return if (singleLine.length <= 64) singleLine else singleLine.take(63).trimEnd() + "…"
+        }
+
+    internal val displayTitle: String
+        get() = title.ifBlank { titleFromFirstMessage }
 
     fun getMessageNodeByMessageId(messageId: Uuid): MessageNode? {
         return messageNodes.firstOrNull { node -> node.messages.any { it.id == messageId } }

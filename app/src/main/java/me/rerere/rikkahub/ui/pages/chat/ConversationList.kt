@@ -272,7 +272,7 @@ private fun ConversationItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = conversation.title.ifBlank { stringResource(id = R.string.chat_page_new_message) },
+                text = conversation.displayTitle.ifBlank { stringResource(id = R.string.chat_page_new_message) },
                 modifier = Modifier.weight(1f).padding(end = 4.dp),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,

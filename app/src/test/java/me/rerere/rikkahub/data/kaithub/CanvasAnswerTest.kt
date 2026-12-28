@@ -17,6 +17,11 @@ class CanvasAnswerTest {
     }
 
     @Test
+    fun acceptsCompleteHtmlEvenIfTheMarkdownFenceWasCutOff() {
+        assertEquals(CanvasAnswer(page, false), parseCanvasAnswer("``` html5\n$page"))
+    }
+
+    @Test
     fun keepsRevisionsAsDefaultAndRecognizesExplicitNewCanvas() {
         assertFalse(requireNotNull(parseCanvasAnswer("```html\n$page\n```")).startsNewCanvas)
         assertTrue(requireNotNull(parseCanvasAnswer("NEW_CANVAS\n\n```html\n$page\n```")).startsNewCanvas)

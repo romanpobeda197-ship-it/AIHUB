@@ -5,8 +5,8 @@ private val htmlDocument = Regex(
     setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
 )
 private val htmlFence = Regex(
-    """^[ \t]{0,3}(`{3,}|~{3,})(?:html|htm)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1[ \t]*(?=\r?$)""",
-    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
+    """^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:html5?|htm)?[ \t]*\r?\n(.*?)(?:\r?\n[ \t]{0,3}\1[ \t]*(?=\r?$)|\z)""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
 )
 private val htmlStart = Regex("""^\s*(?:<!doctype\s+html\b|<html\b|`{3,}html\b|~{3,}html\b)""", RegexOption.IGNORE_CASE)
 private val htmlTitle = Regex("""<title(?:\s[^>]*)?>([^<]*)</title\s*>""", RegexOption.IGNORE_CASE)

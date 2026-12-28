@@ -489,8 +489,8 @@ class ConversationRepository(
         )
     }
 
-    private fun conversationSummaryToConversation(entity: LightConversationEntity): Conversation {
-        return Conversation(
+    private suspend fun conversationSummaryToConversation(entity: LightConversationEntity): Conversation {
+        val summary = Conversation(
             id = Uuid.parse(entity.id),
             assistantId = Uuid.parse(entity.assistantId),
             title = entity.title,
@@ -500,6 +500,20 @@ class ConversationRepository(
             messageNodes = emptyList(),
             folderId = entity.folderId.ifEmpty { null }?.let { Uuid.parse(it) },
         )
+        if (summary.title.isNotBlank()) return summary
+
+        // Older chats can have a blank stored title. Load only their opening messages for the drawer.
+        val openingNodes = try {
+            messageNodeDAO.getNodesOfConversationPaged(entity.id, limit = 8, offset = 0)
+                .map { it.toMessageNode() }
+        } catch (_: SQLiteBlobTooBigException) {
+            return summary
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IllegalArgumentException) {
+            return summary
+        }
+        return summary.copy(title = summary.copy(messageNodes = openingNodes).titleFromFirstMessage)
     }
 
     private suspend fun loadMessageNodes(conversationId: String): List<MessageNode> {
@@ -528,22 +542,21 @@ class ConversationRepository(
                     continue
                 }
                 if (page.isEmpty()) break
-                page.forEach { entity ->
-                    val messages = JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
-                    val nodeId = Uuid.parse(entity.id)
-                    nodes.add(
-                        MessageNode(
-                            id = nodeId,
-                            messages = messages,
-                            selectIndex = entity.selectIndex,
-                            isFavorite = favoriteNodeIds.contains(nodeId)
-                        )
-                    )
-                }
+                page.forEach { entity -> nodes.add(entity.toMessageNode(favoriteNodeIds)) }
                 offset += page.size
             }
             nodes
         }
+    }
+
+    private fun MessageNodeEntity.toMessageNode(favoriteNodeIds: Set<Uuid> = emptySet()): MessageNode {
+        val nodeId = Uuid.parse(id)
+        return MessageNode(
+            id = nodeId,
+            messages = JsonInstant.decodeFromString<List<UIMessage>>(messages),
+            selectIndex = selectIndex,
+            isFavorite = nodeId in favoriteNodeIds,
+        )
     }
 
     private suspend fun saveMessageNodes(conversationId: String, nodes: List<MessageNode>) {

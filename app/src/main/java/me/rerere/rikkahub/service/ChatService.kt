@@ -560,6 +560,9 @@ class ChatService(
                 session.submittingMessage = null
 
                 val result = if (queued.answer) runTurn(session) else null
+                if (session.state.value.title.isBlank()) {
+                    sessionManager.launchWithSession(conversationId) { generateTitle(conversationId) }
+                }
 
                 queued.reply?.completeWith(runCatching {
                     check(result != TurnResult.Failed) { context.getString(R.string.chat_page_voice_generation_failed) }
@@ -834,9 +837,8 @@ class ChatService(
             }
 
             val reason = checkNotNull(finishReason)
-            // 等待审批时这一轮还没结束，标题、建议和记忆整理等审批之后再做
+            // 等待审批时这一轮还没结束，建议和记忆整理等审批之后再做
             if (reason !is AgentFinishReason.AwaitingApproval) {
-                sessionManager.launchWithSession(conversationId) { generateTitle(conversationId) }
                 sessionManager.launchWithSession(conversationId) { generateSuggestion(conversationId) }
                 if (turn.assistant.enableMemory || settingsStore.settingsFlow.value.coreAutoMemorySince.isNotEmpty()) {
                     memoryConsolidationScheduler.onTurnFinished(session.state.value)
@@ -953,27 +955,38 @@ class ChatService(
             if (!force && conversation.title.isNotBlank()) return@withLoadedSession
 
             val settings = settingsStore.awaitLoaded()
-            // 关掉自动生成后只跳过对话结束时的自动调用，手动重新生成照常执行
             if (!force && !settings.enableAutoTitle) return@withLoadedSession
+            val provisionalTitle = conversation.titleFromFirstMessage
+            if (!force && provisionalTitle.isBlank()) return@withLoadedSession
 
-            runCatching {
-                val title = metaGenerator.generateTitle(settings, conversation)
-                // 只写标题这一列：这时可能已经在生成下一轮，不能把还没生成完的内容一起落库。
-                // 生成期间会话被删除的话不写入
-                session.updateMetadata(
-                    transform = { it.copy(title = title) },
-                    persist = { conversationRepo.updateTitle(conversationId, title) },
-                    expectedIncarnation = incarnation,
-                )
-            }.onFailure {
-                it.printStackTrace()
-                addError(
-                    error = it,
-                    conversationId = conversationId,
-                    title = context.getString(R.string.error_title_generate_title),
-                    solution = ChatErrorSolution.CheckFastModelSettings,
-                )
+            val title = try {
+                metaGenerator.generateTitle(settings, conversation).ifBlank {
+                    throw IllegalStateException(context.getString(R.string.kaithub_empty_reply_error))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (force) {
+                    addError(
+                        error = error,
+                        conversationId = conversationId,
+                        title = context.getString(R.string.error_title_generate_title),
+                        solution = ChatErrorSolution.CheckFastModelSettings,
+                    )
+                    return@withLoadedSession
+                }
+                provisionalTitle
             }
+
+            session.updateMetadata(
+                transform = { current ->
+                    if (current.title == conversation.title) current.copy(title = title) else current
+                },
+                persist = { updated ->
+                    if (updated.title == title) conversationRepo.updateTitle(conversationId, title)
+                },
+                expectedIncarnation = incarnation,
+            )
         }
     }
 

@@ -116,10 +116,15 @@ async def _payload(request):
                 raise GatewayError(400, "Invalid sampling option")
     if "max_tokens" in data and "max_completion_tokens" in data:
         raise GatewayError(400, "Specify one output limit")
-    limit = data.pop("max_completion_tokens", data.pop("max_tokens", MAX_OUTPUT_TOKENS))
-    if type(limit) is not int or limit < 1:
-        raise GatewayError(400, "Invalid output limit")
-    data["max_tokens"] = min(limit, MAX_OUTPUT_TOKENS)
+    work_requested = data.get("kaithub_work", False)
+    limit_field = "max_completion_tokens" if "max_completion_tokens" in data else "max_tokens"
+    if limit_field in data:
+        limit = data.pop(limit_field)
+        if type(limit) is not int or limit < 1:
+            raise GatewayError(400, "Invalid output limit")
+        data["max_tokens"] = limit if work_requested else min(limit, MAX_OUTPUT_TOKENS)
+    elif not work_requested:
+        data["max_tokens"] = MAX_OUTPUT_TOKENS
     return data
 
 
@@ -234,17 +239,17 @@ def install_routes(mcp, connect, get_token):
             tools = bool(payload.get("tools"))
             effort = payload.pop("reasoning_effort", None)
             fallback_allowed = payload.pop("kaithub_fallback", False)
-            work = payload.pop("kaithub_work", False) or effort in ("high", "xhigh", "max")
+            work_requested = payload.pop("kaithub_work", False)
+            work = work_requested or effort in ("high", "xhigh", "max")
             balanced = (effort == "medium"
                         or payload["messages"][-1]["role"] == "tool"
                         or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
 
             model = _resolve_model(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort)
             deadline = time.monotonic() + RESPONSE_TIMEOUT
+            limit_economy = model_id == model_catalog.AUTO_MODEL and not work_requested
             try:
-                return await _send(
-                    payload, key, model, effort, model_id == model_catalog.AUTO_MODEL, deadline,
-                )
+                return await _send(payload, key, model, effort, limit_economy, deadline)
             except GatewayError as error:
                 # A rejected request can be retried before any reply is delivered.
                 if not fallback_allowed or error.status not in (429, 502):
@@ -267,11 +272,11 @@ def install_routes(mcp, connect, get_token):
             return _error(502, "Provider is unavailable")
 
 
-async def _send(payload, key, model, effort, auto, deadline):
+async def _send(payload, key, model, effort, limit_economy, deadline):
     body = dict(payload, model=model["id"])
     if effort in model["reasoning_efforts"]:
         body["reasoning_effort"] = effort
-    if auto and model["routing_role"] == "economy":
+    if limit_economy and model["routing_role"] == "economy":
         body["max_tokens"] = min(body["max_tokens"], ECONOMY_OUTPUT_TOKENS)
     client = _provider_client()
     handed_off = False

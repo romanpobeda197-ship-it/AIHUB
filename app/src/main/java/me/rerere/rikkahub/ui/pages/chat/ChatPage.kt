@@ -774,7 +774,7 @@ private fun TopBar(
             Surface(
                 onClick = {
                     if (conversation.messageNodes.isNotEmpty()) {
-                        titleState.open(conversation.title)
+                        titleState.open(conversation.displayTitle)
                     } else {
                         toaster.show(editTitleWarning, type = ToastType.Warning)
                     }
@@ -786,7 +786,7 @@ private fun TopBar(
                         text = if (rhythm) {
                             stringResource(R.string.kaithub_nav_rhythm)
                         } else {
-                            conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) }
+                            conversation.displayTitle.ifBlank { stringResource(R.string.chat_page_new_chat) }
                         },
                         maxLines = 1,
                         style = MaterialTheme.typography.titleSmall,
