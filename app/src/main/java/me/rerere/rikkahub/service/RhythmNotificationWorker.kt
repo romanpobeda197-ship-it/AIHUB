@@ -70,10 +70,15 @@ class RhythmNotificationWorker(context: Context, params: WorkerParameters) : Cor
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         val latest = events.last()
-        val content = if (events.size > 1) app.getString(R.string.kaithub_rhythm_notification_multiple, events.size)
-            else app.getString(if (latest.status == "ready") R.string.kaithub_rhythm_ready else R.string.kaithub_rhythm_check_result)
+        val content = when {
+            events.size > 1 -> app.getString(R.string.kaithub_rhythm_notification_multiple, events.size)
+            latest.status == "ready" -> app.getString(R.string.kaithub_rhythm_ready)
+            latest.status in setOf("images_unavailable", "model_unavailable", "search_unavailable") ->
+                app.getString(R.string.kaithub_moxy_attention)
+            else -> app.getString(R.string.kaithub_rhythm_check_result)
+        }
         val notification = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_rikkahub)
+            .setSmallIcon(R.drawable.ic_stat_moxy)
             .setContentTitle(app.getString(R.string.kaithub_nav_rhythm))
             .setContentText(content)
             .setAutoCancel(true)

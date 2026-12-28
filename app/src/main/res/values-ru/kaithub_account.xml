@@ -189,4 +189,20 @@
   <string name="kaithub_rhythm_vk_text_only">Moxy подготовит текст поста. Для иллюстраций нужно подключить генерацию изображений.</string>
   <string name="kaithub_rhythm_export_filename">Результат Moxy.%1$s</string>
   <string name="kaithub_rhythm_export_failed">Не удалось сохранить результат Moxy.</string>
+  <string name="kaithub_chat_search">Поиск</string>
+  <string name="kaithub_moxy_animations">Анимации Moxy</string>
+  <string name="kaithub_moxy_idle">Готова к работе</string>
+  <string name="kaithub_moxy_thinking">Готовлю план</string>
+  <string name="kaithub_moxy_attention">Требуется внимание</string>
+  <string name="kaithub_moxy_error">Ошибка</string>
+  <string name="kaithub_moxy_offline">Нет связи с сервером</string>
+  <string name="kaithub_moxy_active">Активные задачи</string>
+  <string name="kaithub_moxy_tools">Доступные инструменты</string>
+  <string name="kaithub_moxy_scheduled">По расписанию</string>
+  <string name="kaithub_moxy_run_again">Запустить снова</string>
+  <string name="kaithub_moxy_queued">Ожидает запуска</string>
+  <string name="kaithub_moxy_documents">Экспорт документов</string>
+  <string name="kaithub_moxy_read_rss">Читаю новостные ленты</string>
+  <string name="kaithub_moxy_summarize">Готовлю сводку по источникам</string>
+  <string name="kaithub_moxy_generating_images">Создаю изображения</string>
 </resources>

@@ -69,6 +69,11 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.runningWorkAction
+import me.rerere.rikkahub.ui.moxy.animation.moxyMotionEnabled
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
+import me.rerere.rikkahub.ui.moxy.components.MoxyWelcomeCard
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
+import me.rerere.rikkahub.ui.moxy.theme.colors
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
@@ -313,11 +318,7 @@ private fun ChatListNormal(
         // 工作区等配置在会话开始后以会话上固定的为准
         settings.getAssistantById(conversation.assistantId)?.withConversation(conversation)
     }
-    val displayAssistant = if (conversation.id == rhythmChatId) {
-        assistant?.copy(name = stringResource(R.string.kaithub_nav_rhythm))
-    } else {
-        assistant
-    }
+    val isMoxy = conversation.id == rhythmChatId
     val modelById = remember(settings.providers) {
         settings.providers
             .flatMap { it.models }
@@ -399,7 +400,8 @@ private fun ChatListNormal(
                             node = node,
                             model = node.currentMessage.modelId?.let(modelById::get)
                                 ?: node.currentMessage.snapshotModel(),
-                            assistant = displayAssistant,
+                            assistant = assistant,
+                            moxy = isMoxy,
                             loading = loading && !compressing && index == loadingIndex,
                             onRegenerate = {
                                 onRegenerate(node.currentMessage)
@@ -439,6 +441,7 @@ private fun ChatListNormal(
                         ChatLoadingIndicator(
                             processingStatus = processingStatus,
                             action = if (!compressing) node.currentMessage.runningWorkAction() else null,
+                            moxy = isMoxy,
                         )
                     }
                 }
@@ -456,7 +459,13 @@ private fun ChatListNormal(
             // 还没有消息时没有地方放加载行，单独占一项
             if (loading && conversation.messageNodes.isEmpty()) {
                 item(LoadingIndicatorKey) {
-                    ChatLoadingIndicator(processingStatus = processingStatus)
+                    ChatLoadingIndicator(processingStatus = processingStatus, moxy = isMoxy)
+                }
+            }
+
+            if (isMoxy && !loading && conversation.messageNodes.isEmpty()) {
+                item(key = "MoxyWelcome") {
+                    MoxyWelcomeCard()
                 }
             }
 
@@ -536,7 +545,7 @@ private fun ChatListNormal(
 }
 
 @Composable
-private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null) {
+private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null, moxy: Boolean = false) {
     val icon = when (action) {
         R.string.kaithub_work_activity_github -> HugeIcons.Github
         R.string.kaithub_work_activity_terminal -> HugeIcons.ComputerTerminal01
@@ -547,18 +556,21 @@ private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null)
         R.string.kaithub_work_activity_web -> HugeIcons.WebDesign01
         else -> HugeIcons.AiMagic
     }
+    val state = if (action == null) MoxyVisualState.THINKING else MoxyVisualState.WORKING
+    val shimmer = !moxy || moxyMotionEnabled()
     Row(
         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        if (moxy) MoxyAvatar(24.dp, state = state)
+        else Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
             text = processingStatus ?: stringResource(action ?: R.string.kaithub_work_activity_answer),
             modifier = Modifier.shimmer(
-                isLoading = true,
-                shimmerColor = Color.White,
-                backgroundColor = Color.White.copy(alpha = 0.62f),
+                isLoading = shimmer,
+                shimmerColor = if (moxy) state.colors().first() else Color.White,
+                backgroundColor = if (moxy) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.62f),
                 durationMillis = 1800,
                 angle = 0f,
             ),

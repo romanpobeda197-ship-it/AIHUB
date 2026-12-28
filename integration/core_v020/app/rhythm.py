@@ -52,6 +52,7 @@ def init_schema(db):
             due_at INTEGER NOT NULL,
             started_at INTEGER NOT NULL,
             status TEXT NOT NULL,
+            stage TEXT,
             result TEXT NOT NULL DEFAULT '',
             sources TEXT NOT NULL DEFAULT '[]',
             UNIQUE(task_id, due_at)
@@ -72,6 +73,8 @@ def init_schema(db):
     """)
     if "schedule" not in {row[1] for row in db.execute("PRAGMA table_info(rhythm_tasks)")}:
         db.execute("ALTER TABLE rhythm_tasks ADD COLUMN schedule TEXT NOT NULL DEFAULT 'daily'")
+    if "stage" not in {row[1] for row in db.execute("PRAGMA table_info(rhythm_runs)")}:
+        db.execute("ALTER TABLE rhythm_runs ADD COLUMN stage TEXT")
 
 
 def can_use(db, user_id):
@@ -130,15 +133,17 @@ def get_tasks(db, user_id):
             for row in db.execute("""
         SELECT t.id,t.title,t.kind,t.prompt,t.minute,t.zone,t.enabled,t.next_at,t.schedule,
                EXISTS (SELECT 1 FROM rhythm_runs r WHERE r.task_id=t.id) AS finished,
-               EXISTS (SELECT 1 FROM rhythm_runs r WHERE r.task_id=t.id AND r.status='running') AS running
-        FROM rhythm_tasks t WHERE t.user_id=? ORDER BY t.enabled DESC,t.next_at,t.id
+               r.id IS NOT NULL AS running, r.stage
+        FROM rhythm_tasks t
+        LEFT JOIN rhythm_runs r ON r.task_id=t.id AND r.user_id=t.user_id AND r.status='running'
+        WHERE t.user_id=? ORDER BY t.enabled DESC,t.next_at,t.id
     """, (user_id,))]
 
 
 def get_events(db, user_id, after=None):
     if after is None:
         rows = db.execute("""
-            SELECT e.id AS event_id,e.created_at,r.id,r.title,r.status,r.result,r.sources,
+            SELECT e.id AS event_id,e.created_at,r.id,r.task_id,r.title,r.status,r.result,r.sources,
                    (SELECT count(*) FROM rhythm_images i WHERE i.run_id=r.id) AS image_count
             FROM rhythm_events e JOIN rhythm_runs r ON r.id=e.run_id
             WHERE e.user_id=? ORDER BY e.id DESC LIMIT 20
@@ -186,6 +191,16 @@ def claim(db, now):
     return dict(task, run_id=run)
 
 
+def report_stage(connect, task, stage):
+    try:
+        with open_db(connect) as db, db:
+            db.execute("""
+                UPDATE rhythm_runs SET stage=? WHERE id=? AND user_id=? AND status='running'
+            """, (stage, task["run_id"], task["user_id"]))
+    except sqlite3.Error:
+        LOGGER.warning("Could not save Moxy's current stage")
+
+
 def complete(db, task, status, result="", sources=(), images=()):
     db.execute("BEGIN IMMEDIATE")
     allowed = can_use(db, task["user_id"])
@@ -216,7 +231,8 @@ async def worker(connect):
                 task = claim(db, int(time.time()))
             if task is not None:
                 status, result, sources, images = await asyncio.wait_for(
-                    rhythm_providers.generate(connect, task), timeout=420,
+                    rhythm_providers.generate(connect, task, lambda stage: report_stage(connect, task, stage)),
+                    timeout=420,
                 )
                 with open_db(connect) as db, db:
                     complete(db, task, status, result, sources, images)

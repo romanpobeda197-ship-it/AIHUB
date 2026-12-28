@@ -82,8 +82,13 @@ class RhythmScheduleTest(unittest.TestCase):
             self.assertEqual(task["id"], task_id)
         with rhythm.open_db(self.connect) as db, db:
             self.assertIsNone(rhythm.claim(db, int(time.time())))
+        rhythm.report_stage(self.connect, task, "write")
+        board = self.client.get("/api/v1/rhythm").json()
+        self.assertTrue(board["tasks"][0]["running"])
+        self.assertEqual(board["tasks"][0]["stage"], "write")
         with rhythm.open_db(self.connect) as db, db:
             rhythm.complete(db, task, "ready", "Готовый текст", images=(b"WEBP",) * 4)
+        self.assertIsNone(self.client.get("/api/v1/rhythm").json()["tasks"][0]["stage"])
         self.assertEqual(self.save(task_id).status_code, 200)
         with rhythm.open_db(self.connect) as db, db:
             self.assertIsNone(rhythm.claim(db, int(time.time())))
@@ -91,6 +96,7 @@ class RhythmScheduleTest(unittest.TestCase):
         self.assertEqual(self.client.get(image_path).content, b"WEBP")
         result = self.client.get("/api/v1/rhythm").json()["runs"][0]
         self.assertEqual((result["result"], result["image_count"]), ("Готовый текст", 4))
+        self.assertEqual(result["task_id"], task_id)
         events = self.client.get("/api/v1/rhythm/events?after=0").json()["events"]
         self.assertEqual(len(events), 1)
         self.assertEqual(self.client.get(f'/api/v1/rhythm/events?after={events[0]["event_id"]}').json()["events"], [])
@@ -98,6 +104,22 @@ class RhythmScheduleTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/rhythm").json()["runs"], [])
         self.assertEqual(self.client.get(image_path).status_code, 404)
         self.assertEqual(self.save(task_id).status_code, 404)
+
+    def test_run_again_keeps_the_daily_schedule(self):
+        self.grant(self.uid)
+        daily_id = str(uuid.uuid4())
+        repeat_id = str(uuid.uuid4())
+        self.assertEqual(self.save(daily_id, schedule="daily").status_code, 200)
+        daily = self.client.get("/api/v1/rhythm").json()["tasks"][0]
+        self.assertEqual(self.save(repeat_id, schedule="now").status_code, 200)
+        with rhythm.open_db(self.connect) as db, db:
+            repeated = rhythm.claim(db, int(time.time()))
+            self.assertEqual(repeated["id"], repeat_id)
+        with rhythm.open_db(self.connect) as db, db:
+            rhythm.complete(db, repeated, "ready", "Повтор")
+        board = self.client.get("/api/v1/rhythm").json()
+        self.assertEqual(next(task for task in board["tasks"] if task["id"] == daily_id), daily)
+        self.assertEqual(board["runs"][0]["task_id"], repeat_id)
 
     def test_result_export_is_available_only_to_owner(self):
         self.grant(self.uid)

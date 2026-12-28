@@ -101,6 +101,7 @@ import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.utils.mirrorForRtl
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.utils.navigateToChatPage
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
@@ -238,6 +239,22 @@ internal fun ChatDrawerContent(
                     DrawerTab(destination, selected = tab == destination) {
                         onClose?.invoke()
                         if (tab != destination) navController.showPrimaryTab(destination.route)
+                    }
+                    if (destination == KaitHubTab.CHAT) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 36.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            TextButton(onClick = { open(Screen.Chat(Uuid.random().toString(), startInWork = true)) }) {
+                                Text(stringResource(R.string.kaithub_mode_work))
+                            }
+                            TextButton(onClick = { open(Screen.Chat(Uuid.random().toString(), startInCanvas = true)) }) {
+                                Text(stringResource(R.string.kaithub_mode_canvas))
+                            }
+                            TextButton(onClick = { open(Screen.MediaCreationSessions) }) {
+                                Text(stringResource(R.string.kaithub_studio_media))
+                            }
+                        }
                     }
                 }
             }
@@ -740,7 +757,7 @@ private fun DrawerTab(tab: KaitHubTab, selected: Boolean, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(tab.icon, null, Modifier.size(20.dp))
+            if (tab == KaitHubTab.RHYTHM) MoxyAvatar(28.dp) else Icon(tab.icon, null, Modifier.size(20.dp))
             Text(stringResource(tab.label), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }

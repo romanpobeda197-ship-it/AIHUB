@@ -1,9 +1,11 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -16,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -27,6 +30,10 @@ import me.rerere.hugeicons.stroke.GridView
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
+import me.rerere.rikkahub.ui.moxy.theme.MoxyNight
+import me.rerere.rikkahub.ui.moxy.theme.MoxyViolet
 
 internal enum class KaitHubTab(val label: Int, val icon: ImageVector, val route: Screen?) {
     CHAT(R.string.kaithub_mode_chat, HugeIcons.BubbleChat, null),
@@ -35,7 +42,11 @@ internal enum class KaitHubTab(val label: Int, val icon: ImageVector, val route:
 }
 
 @Composable
-internal fun KaitHubNavigation(selected: KaitHubTab, modifier: Modifier = Modifier) {
+internal fun KaitHubNavigation(
+    selected: KaitHubTab,
+    modifier: Modifier = Modifier,
+    moxyState: MoxyVisualState = MoxyVisualState.IDLE,
+) {
     val navigator = LocalNavController.current
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -45,25 +56,35 @@ internal fun KaitHubNavigation(selected: KaitHubTab, modifier: Modifier = Modifi
         Row(
             Modifier.selectableGroup().padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             KaitHubTab.entries.forEach { tab ->
                 val active = tab == selected
+                val moxy = tab == KaitHubTab.RHYTHM
                 Surface(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(if (moxy) 1.35f else 1f),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    border = if (moxy && active) BorderStroke(1.dp, MoxyViolet.copy(alpha = 0.75f)) else null,
+                    color = when {
+                        moxy -> MoxyNight
+                        active -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    contentColor = when {
+                        moxy -> Color(0xFFE9E6FF)
+                        active -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 ) {
                     Column(
                         modifier = Modifier.selectable(active, role = Role.Tab) {
                             if (!active) navigator.showPrimaryTab(tab.route)
-                        }.padding(vertical = 5.dp),
+                        }.heightIn(min = if (moxy) 65.dp else 48.dp).padding(vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     ) {
-                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(19.dp))
+                        if (moxy) MoxyAvatar(32.dp, state = moxyState)
+                        else Icon(tab.icon, contentDescription = null, modifier = Modifier.size(24.dp))
                         Text(stringResource(tab.label), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }

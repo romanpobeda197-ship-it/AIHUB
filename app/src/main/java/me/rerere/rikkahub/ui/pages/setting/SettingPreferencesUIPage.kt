@@ -175,6 +175,11 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
             item {
                 CardGroup {
                     switchItem(
+                        checked = displaySetting.animateMoxy,
+                        onCheckedChange = { updateDisplaySetting(displaySetting.copy(animateMoxy = it)) },
+                        headlineContent = { Text(stringResource(R.string.kaithub_moxy_animations)) },
+                    )
+                    switchItem(
                         checked = displaySetting.showModelIcon,
                         onCheckedChange = { updateDisplaySetting(displaySetting.copy(showModelIcon = it)) },
                         supportingContent = { Text(stringResource(R.string.setting_display_page_chat_list_model_icon_desc)) },

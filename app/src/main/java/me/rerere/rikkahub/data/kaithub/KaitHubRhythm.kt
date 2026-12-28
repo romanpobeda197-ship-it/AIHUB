@@ -34,6 +34,7 @@ internal data class RhythmTask(
     @SerialName("next_at") val nextAt: Long,
     val finished: Boolean = false,
     val running: Boolean = false,
+    val stage: String? = null,
 ) {
     fun spec(enabled: Boolean = this.enabled) = RhythmSpec(title, kind, prompt, minute, zone, enabled, schedule)
 }
@@ -50,6 +51,7 @@ internal data class RhythmRun(
     val sources: List<RhythmSource>,
     @SerialName("created_at") val createdAt: Long,
     @SerialName("image_count") val imageCount: Int,
+    @SerialName("task_id") val taskId: String? = null,
 )
 
 @Serializable

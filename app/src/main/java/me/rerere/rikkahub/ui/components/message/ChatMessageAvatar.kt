@@ -16,11 +16,14 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 
 @Composable
 fun ChatMessageUserAvatar(
@@ -58,17 +61,29 @@ fun ChatMessageAssistantAvatar(
     model: Model?,
     assistant: Assistant?,
     modifier: Modifier = Modifier,
+    moxy: Boolean = false,
 ) {
     val settings = LocalSettings.current
     val showIcon = settings.displaySetting.showModelIcon
     val useAssistantAvatar = assistant?.useAssistantAvatar == true
-    if (message.role == MessageRole.ASSISTANT && (model != null || useAssistantAvatar)) {
+    if (message.role == MessageRole.ASSISTANT && (moxy || model != null || useAssistantAvatar)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
         ) {
-            if (useAssistantAvatar) {
+            if (moxy) {
+                val state = when {
+                    message.getTools().any { it.isPending } -> MoxyVisualState.ATTENTION
+                    loading && message.runningWorkAction() != null -> MoxyVisualState.WORKING
+                    loading -> MoxyVisualState.THINKING
+                    else -> MoxyVisualState.IDLE
+                }
+                if (showIcon) MoxyAvatar(28.dp, state = state)
+                if (settings.displaySetting.showModelName) {
+                    Text(stringResource(R.string.kaithub_nav_rhythm), style = MaterialTheme.typography.labelLargeEmphasized)
+                }
+            } else if (useAssistantAvatar) {
                 if (showIcon) {
                     UIAvatar(
                         name = assistant.name,

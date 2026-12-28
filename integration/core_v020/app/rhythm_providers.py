@@ -365,27 +365,32 @@ async def generate_image(prompt, key):
     return file
 
 
-async def generate(connect, task):
+async def generate(connect, task, report_stage=lambda _: None):
     local = datetime.now(ZoneInfo(task["zone"])).isoformat(timespec="minutes")
     system = f"Ты Moxy, помощник KaitHUB. Текущее локальное время: {local}. Выполни задачу и верни результат."
     prompt = task["prompt"]
     if task["kind"] == "calculate":
+        report_stage("calculate")
         try:
             result = work_documents.calculate(prompt)
         except work_documents.DocumentError:
             raise TaskError("calculation_failed") from None
         return "ready", f"{prompt} = {result}", [], []
     if task["kind"] == "web":
+        report_stage("web_search")
         sources = await wide_search(prompt)
         if not sources:
             return "ready", "По этому запросу ничего не нашлось.", [], []
+        report_stage("summarize")
         summary, references = await summarize_sources(connect, system, prompt, sources)
         return "ready", summary or "Подходящих материалов не найдено.", references, []
     if task["kind"] == "news":
         key = search_key()
+        report_stage("web_search" if key else "rss")
         sources = await news_sources(prompt, key) if key else await rss_sources()
         if not sources:
             return "ready", "Свежих материалов по теме не найдено.", [], []
+        report_stage("summarize")
         if not key:
             summary, references = await summarize_sources(connect, system, prompt, sources)
             return "ready", summary or "Свежих материалов по теме не найдено.", references, []
@@ -397,6 +402,7 @@ async def generate(connect, task):
         result = await text_result(connect, system, json.dumps({"topic": prompt, "materials": sources}, ensure_ascii=False))
         return "ready", result, [{key: value for key, value in source.items() if key != "snippet"} for source in sources], []
     if task["kind"] == "vk":
+        report_stage("write")
         system += (
             " Подготовь готовый текст поста ВКонтакте и четыре разных задания для генерации иллюстраций. "
             "Верни только JSON: post (сам текст) и shots (массив четырёх самостоятельных описаний кадров, "
@@ -416,7 +422,9 @@ async def generate(connect, task):
         key = image_key()
         if not key:
             return "images_unavailable", result, [], []
+        report_stage("images")
         generated = await asyncio.gather(*(generate_image(shot, key) for shot in shots), return_exceptions=True)
         images = [item for item in generated if isinstance(item, bytes)]
         return ("ready" if len(images) == 4 else "images_failed"), result, [], images
+    report_stage("write")
     return "ready", await text_result(connect, system, prompt), [], []

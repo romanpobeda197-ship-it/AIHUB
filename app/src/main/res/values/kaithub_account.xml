@@ -189,4 +189,20 @@
   <string name="kaithub_rhythm_vk_text_only">The post will be saved as text. Image generation needs a server connection.</string>
   <string name="kaithub_rhythm_export_filename">Moxy result.%1$s</string>
   <string name="kaithub_rhythm_export_failed">Could not save the Moxy result.</string>
+  <string name="kaithub_chat_search">Search</string>
+  <string name="kaithub_moxy_animations">Moxy animations</string>
+  <string name="kaithub_moxy_idle">Ready for tasks</string>
+  <string name="kaithub_moxy_thinking">Preparing a plan</string>
+  <string name="kaithub_moxy_attention">Needs attention</string>
+  <string name="kaithub_moxy_error">Error</string>
+  <string name="kaithub_moxy_offline">Connection unavailable</string>
+  <string name="kaithub_moxy_active">Active tasks</string>
+  <string name="kaithub_moxy_tools">Available tools</string>
+  <string name="kaithub_moxy_scheduled">Scheduled</string>
+  <string name="kaithub_moxy_run_again">Run again</string>
+  <string name="kaithub_moxy_queued">Waiting to start</string>
+  <string name="kaithub_moxy_documents">Document exports</string>
+  <string name="kaithub_moxy_read_rss">Reading news feeds</string>
+  <string name="kaithub_moxy_summarize">Summarizing sources</string>
+  <string name="kaithub_moxy_generating_images">Generating images</string>
 </resources>

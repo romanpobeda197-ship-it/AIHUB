@@ -112,7 +112,6 @@ internal fun appModule(forAccount: Boolean = false) = module {
             backgroundShellManager = get(),
             providerManager = get(),
             filesManager = get(),
-            externalSearchAvailable = !forAccount,
             coreMemory = getOrNull<KaitHubCoreMemory>(),
             workFiles = getOrNull<KaitHubWorkFiles>(),
         )

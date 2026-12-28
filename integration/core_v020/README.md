@@ -60,18 +60,23 @@ cd integration/core_v020
 python3 -m unittest -q test_telegram_oidc.py test_telegram_auth.py
 ```
 
-## Rhythm scheduled tasks
+## Moxy scheduled tasks
 
 Deploy the matching Android preview and Core revision with
 `upgrade_core_v05.sh COMMIT --apply`. The Core runs jobs independently of the
-Android process. Times use the timezone stored with each task. Android uses a
+Android process. Times use the timezone stored with each task. The Moxy task
+board shows the reported stage of the active run when Core supplies it.
+**Run again** in an eligible result opens a one-time run for review with the
+task's current settings and keeps the original schedule. Pause applies to
+future launches. The already-running job continues on Core.
+Android uses a
 periodic WorkManager sync for result notifications, so delivery can lag behind
 the actual run, especially while the phone is offline or idle.
 
-The existing TeamoRouter chat key powers the planner and each new run. Rhythm
+The existing TeamoRouter chat key powers the planner and each new run. Moxy
 prefers the enabled `gemini-4-hydrogen-free` entry in the Core model catalog
 and uses the administrator's economy route if that entry is unavailable.
-Configure the enabled economy route before using Rhythm.
+Configure the enabled economy route before using Moxy.
 
 Without a Brave key, news tasks use public AI-industry RSS and Atom feeds
 (TechCrunch, Ars Technica, The Verge and Habr). The model selects relevant
@@ -79,12 +84,12 @@ stories published in the last 24 hours and the result includes their original
 links. With a Brave key, the existing web search supports topics beyond those
 feeds. Both modes use the Core's existing chat model for the summary. To smoke-test
 RSS, leave Brave unconfigured, choose a News task about the AI industry and
-select Run now. Open the result in Rhythm. A scheduled test can use 09:00
+select Run now. Open the result in Moxy. A scheduled test can use 09:00
 and the Europe/Moscow timezone.
 
 The Web search task uses Yandex Search API when both its key and folder ID are
 configured. If Yandex is unconfigured, it can use an existing Brave key.
-Rhythm's Calculate tasks use the same arithmetic evaluator as Work. A saved
+Moxy's Calculate tasks use the same arithmetic evaluator as Work. A saved
 text result can be exported as TXT, PDF, or DOCX from the results screen.
 
 Use the same owner-only secret file permissions as `.kaithub-private/teamorouter.key`.
@@ -101,9 +106,24 @@ and save its generated images in the account's private results. The owner can co
 the text and save the images in Android. Without an image key, a VK task still
 produces a text draft.
 
-Administrators have Rhythm access. After payment is verified, an administrator or
+Administrators have Moxy access. After payment is verified, an administrator or
 the billing integration grants access with
 `PUT /api/v1/admin/rhythm/access`, authenticated by an administrator account
 session. Send `{"user_id":"<KaitHUB account UUID>","enabled":true}`. Send
 `"enabled":false` to revoke access. The scheduler checks this grant before
 claiming a task. This integration does not process payments.
+
+### Android verification
+
+- In a signed-in chat, use **Search** over the composer. Choose the app's
+  search provider or built-in model search, depending on the selected model.
+  Ask for a recent item and inspect the search action and returned source links.
+  Account search settings belong to that account. The Core credentials above
+  enable scheduled jobs separately.
+- Open **Moxy** and run a test task. Check its reported stage, the history
+  entry and the notification. Open a daily result and use **Run again** to
+  confirm that its next scheduled time stays the same.
+- Switch between two accounts and check that each sees its own tasks and
+  results. Toggle **Moxy animations** in interface settings, then check light
+  and dark themes, background/resume, and the launcher icon and splash on a
+  circular or rounded launcher mask.

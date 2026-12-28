@@ -123,6 +123,7 @@ internal fun FilesPicker(
     onPickFile: () -> Unit,
     onSketch: () -> Unit,
     onStartVoiceMode: (() -> Unit)? = null,
+    startWithSearch: Boolean = false,
 ) {
     val settings = LocalSettings.current
     val provider = chatModel?.findProvider(providers = settings.providers)
@@ -136,7 +137,7 @@ internal fun FilesPicker(
     val showCwd = boundWorkspace != null && boundWorkspace.shellStatus == WorkspaceShellStatus.READY.name
     var showCwdSheet by remember { mutableStateOf(false) }
 
-    var page by remember { mutableStateOf(FilesPickerPage.MAIN) }
+    var page by remember { mutableStateOf(if (startWithSearch) FilesPickerPage.SEARCH else FilesPickerPage.MAIN) }
     // 在子页面时，返回键回到上一级而不是关闭 sheet
     BackHandler(enabled = page != FilesPickerPage.MAIN) {
         page = page.parent

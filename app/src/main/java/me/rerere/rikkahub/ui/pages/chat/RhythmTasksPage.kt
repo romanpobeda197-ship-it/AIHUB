@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,14 +43,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
@@ -69,6 +75,11 @@ import me.rerere.rikkahub.ui.components.ui.permission.NotificationPermissionCard
 import me.rerere.rikkahub.ui.components.ui.permission.rememberNotificationPermissionState
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
+import me.rerere.rikkahub.ui.moxy.components.MoxyProgressBar
+import me.rerere.rikkahub.ui.moxy.components.MoxyStatusCard
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
+import me.rerere.rikkahub.ui.moxy.model.moxyResultState
 import me.rerere.rikkahub.utils.openUrl
 import me.rerere.rikkahub.utils.plus
 import me.rerere.rikkahub.utils.writeClipboardText
@@ -99,7 +110,11 @@ internal fun RhythmHome() {
         false -> RhythmTasksPage()
         null -> Scaffold(
             topBar = { KaitHubTopBar(title = { Text(stringResource(R.string.kaithub_nav_rhythm)) }) },
-        ) { padding -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(padding)) }
+        ) { padding ->
+            Column(Modifier.fillMaxWidth().padding(padding).padding(14.dp)) {
+                MoxyProgressBar(MoxyVisualState.WORKING)
+            }
+        }
     }
 }
 
@@ -112,7 +127,8 @@ internal fun RhythmTasksPage(initialInstruction: String = "") {
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         if (account == null) {
-            Column(Modifier.padding(padding).padding(16.dp)) {
+            Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MoxyStatusCard(MoxyVisualState.ATTENTION)
                 Button(onClick = { nav.navigate(Screen.KaitHubAccount) }) {
                     Text(stringResource(R.string.kaithub_account_sign_in))
                 }
@@ -131,60 +147,150 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault().id }
     val permission = rememberNotificationPermissionState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val gate = remember { Mutex() }
+    val listState = rememberLazyListState()
+    val heroVisible by remember {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 }
+    }
     var board by remember { mutableStateOf<RhythmBoard?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var loadingBoard by remember { mutableStateOf(true) }
+    var offline by remember { mutableStateOf(false) }
+    var planning by remember { mutableStateOf(false) }
+    var newResult by remember { mutableStateOf<RhythmRun?>(null) }
     var instruction by rememberSaveable { mutableStateOf(initialInstruction) }
     var editing by remember { mutableStateOf<Pair<Uuid, RhythmSpec>?>(null) }
     var selected by remember { mutableStateOf<RhythmRun?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var planIncoming by rememberSaveable { mutableStateOf(initialInstruction.isNotBlank()) }
-    val upcoming = board?.tasks.orEmpty().filter { it.schedule == "daily" || !it.finished || it.running }
+    val tasks = board?.tasks.orEmpty()
+    val active = tasks.filter { it.running || it.enabled && it.schedule == "now" && !it.finished }
+    val upcoming = tasks.filter { it !in active && (it.schedule == "daily" || !it.finished) }
+    val result = newResult
+    val needsAttention = problem == R.string.kaithub_rhythm_paid ||
+        problem == R.string.kaithub_rhythm_upgrade || problem == R.string.kaithub_rhythm_provider
+    val agentState = when {
+        offline -> MoxyVisualState.OFFLINE
+        needsAttention -> MoxyVisualState.ATTENTION
+        problem != null -> MoxyVisualState.ERROR
+        editing != null -> MoxyVisualState.ATTENTION
+        planning -> MoxyVisualState.THINKING
+        active.any { it.running } -> MoxyVisualState.WORKING
+        result != null -> moxyResultState(result.status)
+        upcoming.isNotEmpty() && upcoming.none { it.enabled } && active.isEmpty() -> MoxyVisualState.PAUSED
+        else -> MoxyVisualState.IDLE
+    }
 
-    fun request(action: suspend (KaitHubSession) -> Unit) {
+    fun showProblem(error: IOException) {
+        val status = (error as? KaitHubHttpException)?.status
+        offline = status == null
+        if (status == 401 || status == 403) {
+            board = null
+            editing = null
+            selected = null
+            newResult = null
+        }
+        problem = when (status) {
+            403 -> R.string.kaithub_rhythm_paid
+            404 -> R.string.kaithub_rhythm_upgrade
+            503 -> R.string.kaithub_rhythm_provider
+            else -> if (offline) R.string.kaithub_moxy_offline else R.string.kaithub_rhythm_error
+        }
+    }
+
+    suspend fun loadBoard(session: KaitHubSession) {
+        val previous = board
+        val current = api.rhythmBoard(session)
+        current.runs.firstOrNull()?.let { latest ->
+            if (previous != null && previous.runs.firstOrNull()?.id != latest.id) newResult = latest
+        }
+        board = current
+        offline = false
+        if (current.tasks.isNotEmpty() && previous?.tasks.isNullOrEmpty()) subscribeToRhythmResults(context)
+    }
+
+    fun request(isPlan: Boolean = false, action: suspend (KaitHubSession) -> Unit) {
         if (busy) return
         busy = true
-        problem = null
+        planning = isPlan
         scope.launch {
             try {
-                val session = sessions.sessionFor(userId) ?: throw KaitHubHttpException(401)
-                action(session)
-            } catch (error: IOException) {
-                problem = when ((error as? KaitHubHttpException)?.status) {
-                    403 -> R.string.kaithub_rhythm_paid
-                    404 -> R.string.kaithub_rhythm_upgrade
-                    503 -> R.string.kaithub_rhythm_provider
-                    else -> R.string.kaithub_rhythm_error
+                gate.withLock {
+                    problem = null
+                    val session = sessions.sessionFor(userId) ?: throw KaitHubHttpException(401)
+                    action(session)
+                    offline = false
                 }
+            } catch (error: IOException) {
+                showProblem(error)
             } finally {
+                planning = false
                 busy = false
             }
         }
     }
 
-    LifecycleResumeEffect(userId) {
-        refresh++
-        onPauseOrDispose {}
+    // Only the visible board refreshes; the Core scheduler owns the background jobs.
+    LaunchedEffect(lifecycle, refresh) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                if (!busy) {
+                    try {
+                        gate.withLock {
+                            val session = sessions.sessionFor(userId) ?: throw KaitHubHttpException(401)
+                            if (editing == null) problem = null
+                            loadBoard(session)
+                            if (planIncoming && board?.capabilities?.get("text") == true) {
+                                planning = true
+                                editing = Uuid.random() to api.planRhythm(session, instruction, zone)
+                                planIncoming = false
+                            }
+                        }
+                    } catch (error: IOException) {
+                        showProblem(error)
+                    } finally {
+                        loadingBoard = false
+                        if (!busy) planning = false
+                    }
+                }
+                val currentTasks = board?.tasks.orEmpty()
+                val now = System.currentTimeMillis() / 1000
+                val watched = currentTasks.filter { it.running || it.enabled && (it.schedule == "daily" || !it.finished) }
+                if (watched.isEmpty() || problem != null) break
+                delay(if (watched.any { it.running || it.nextAt <= now + 15 }) 4_000L else 20_000L)
+            }
+        }
     }
 
-    LaunchedEffect(refresh) {
-        request { session ->
-            val current = api.rhythmBoard(session)
-            board = current
-            if (current.tasks.isNotEmpty()) subscribeToRhythmResults(context)
-            if (planIncoming && current.capabilities["text"] == true) {
-                planIncoming = false
-                editing = Uuid.random() to api.planRhythm(session, instruction, zone)
-            }
+    LaunchedEffect(newResult?.id) {
+        if (newResult != null) {
+            delay(3_500)
+            newResult = null
         }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = padding + PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (busy) item("progress") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (!loadingBoard) item("moxy-status") {
+            val detail = when {
+                agentState == MoxyVisualState.WORKING -> active.firstOrNull { it.running }?.let {
+                    it.title + " · " + stringResource(moxyStageLabel(it.stage))
+                }
+                agentState == MoxyVisualState.IDLE && active.isNotEmpty() ->
+                    stringResource(R.string.kaithub_moxy_queued)
+                else -> null
+            }
+            MoxyStatusCard(agentState, detail, animated = heroVisible && editing == null && selected == null)
+        }
+        if (loadingBoard || busy && !planning) {
+            item("loading") { MoxyProgressBar(MoxyVisualState.WORKING, animated = false) }
+        }
         problem?.let { message ->
             item("error") {
                 Text(stringResource(message), color = MaterialTheme.colorScheme.error)
@@ -209,7 +315,7 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
                         Button(
                             enabled = !busy && instruction.isNotBlank() && current.capabilities["text"] == true,
                             onClick = {
-                                request { editing = Uuid.random() to api.planRhythm(it, instruction, zone) }
+                                request(isPlan = true) { editing = Uuid.random() to api.planRhythm(it, instruction, zone) }
                             },
                         ) {
                             Text(stringResource(R.string.kaithub_rhythm_plan))
@@ -220,24 +326,57 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
             if (permission?.allRequiredPermissionsGranted == false && current.tasks.isNotEmpty()) {
                 item("notification") { NotificationPermissionCard(permission) }
             }
+            if (active.isNotEmpty()) {
+                item("active") {
+                    CardGroup(title = { Text(stringResource(R.string.kaithub_moxy_active)) }) {
+                        active.forEach { task ->
+                            item(
+                                leadingContent = {
+                                    MoxyAvatar(
+                                        36.dp,
+                                        state = if (task.running) MoxyVisualState.WORKING else MoxyVisualState.IDLE,
+                                    )
+                                },
+                                headlineContent = { Text(task.title) },
+                                supportingContent = {
+                                    Text(stringResource(if (task.running) moxyStageLabel(task.stage)
+                                        else R.string.kaithub_moxy_queued))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             item("schedule") {
-                CardGroup(title = { Text(stringResource(R.string.kaithub_rhythm_schedule)) }) {
+                CardGroup(title = { Text(stringResource(R.string.kaithub_moxy_scheduled)) }) {
                     if (upcoming.isEmpty()) {
                         item(headlineContent = { Text(stringResource(R.string.kaithub_rhythm_no_tasks)) })
                     }
                     upcoming.forEach { task ->
                         item(
-                            onClick = if (task.running) null else { { editing = Uuid.parse(task.id) to task.spec() } },
+                            onClick = { editing = Uuid.parse(task.id) to task.spec() },
+                            leadingContent = {
+                                MoxyAvatar(32.dp, state = if (task.enabled) MoxyVisualState.IDLE else MoxyVisualState.PAUSED)
+                            },
                             headlineContent = { Text(task.title) },
                             supportingContent = {
-                                Text(when {
-                                    task.running -> stringResource(R.string.kaithub_rhythm_running)
-                                    task.enabled -> formattedTime(task.nextAt, task.zone)
-                                    else -> stringResource(R.string.kaithub_rhythm_inactive)
-                                })
+                                Text(if (task.enabled) formattedTime(task.nextAt, task.zone)
+                                    else stringResource(R.string.kaithub_rhythm_inactive))
                             },
                         )
                     }
+                }
+            }
+            item("tools") {
+                val choices = (rhythmKindLabels + ("images" to R.string.photo) +
+                    ("result_files" to R.string.kaithub_moxy_documents)).filterKeys { current.capabilities[it] == true }
+                CardGroup(title = { Text(stringResource(R.string.kaithub_moxy_tools)) }) {
+                    item(headlineContent = {
+                        Text(
+                            if (choices.isEmpty()) stringResource(R.string.kaithub_rhythm_provider)
+                            else choices.values.map { stringResource(it) }.joinToString(" · "),
+                        )
+                    })
                 }
             }
             item("result-heading") {
@@ -252,6 +391,7 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
                 CardGroup {
                     item(
                         onClick = { selected = run },
+                        leadingContent = { MoxyAvatar(32.dp, state = moxyResultState(run.status)) },
                         headlineContent = { Text(run.title) },
                         supportingContent = {
                             Text(formattedTime(run.createdAt, zone) + " · " +
@@ -264,6 +404,7 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
     }
 
     editing?.let { (id, spec) ->
+        val runNowId = remember(id) { Uuid.random() }
         val existing = board?.tasks?.any { it.id == id.toString() } == true
         RhythmPlanDialog(
             initial = spec,
@@ -274,20 +415,30 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
             onDismiss = { if (!busy) editing = null },
             onSave = { draft ->
                 request { session ->
-                    api.saveRhythm(session, id, draft)
+                    val target = if (existing && draft.enabled && draft.schedule == "now") runNowId else id
+                    api.saveRhythm(session, target, draft)
                     editing = null
                     if (!existing) instruction = ""
                     subscribeToRhythmResults(context)
-                    board = api.rhythmBoard(session)
+                    loadBoard(session)
+                    refresh++
                 }
             },
         )
     }
 
     selected?.let { run ->
+        val original = tasks.firstOrNull { it.id == run.taskId }
+        val onRunAgain = original?.takeIf { !it.running && board?.capabilities?.get(it.kind) == true }?.let { task ->
+            {
+                selected = null
+                editing = Uuid.random() to task.spec(enabled = true).copy(schedule = "now")
+            }
+        }
         RhythmResultDialog(
             run = run,
             onClose = { selected = null },
+            onRunAgain = onRunAgain,
             loadImage = { index ->
                 val session = sessions.sessionFor(userId) ?: throw IOException("Rhythm session ended")
                 api.rhythmImage(session, Uuid.parse(run.id), index)
@@ -337,13 +488,7 @@ private fun RhythmPlanDialog(
                 OutlinedTextField(prompt, { prompt = it.take(2000) }, label = { Text(stringResource(R.string.kaithub_rhythm_instruction)) },
                                   modifier = Modifier.fillMaxWidth(), maxLines = 5)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        "text" to R.string.kaithub_rhythm_text,
-                        "news" to R.string.kaithub_rhythm_news,
-                        "vk" to R.string.kaithub_rhythm_vk,
-                        "web" to R.string.kaithub_rhythm_web,
-                        "calculate" to R.string.kaithub_rhythm_calculate,
-                    ).filter { (value, _) -> value in capabilities || kind == value }
+                    rhythmKindLabels.filter { (value, _) -> value in capabilities || kind == value }
                         .forEach { (value, label) ->
                             FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(stringResource(label)) })
                         }
@@ -391,6 +536,7 @@ private fun RhythmPlanDialog(
 private fun RhythmResultDialog(
     run: RhythmRun,
     onClose: () -> Unit,
+    onRunAgain: (() -> Unit)?,
     loadImage: suspend (Int) -> ByteArray,
     loadExport: (suspend (String) -> ByteArray)?,
 ) {
@@ -403,6 +549,9 @@ private fun RhythmResultDialog(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (onRunAgain != null) {
+                    TextButton(onClick = onRunAgain) { Text(stringResource(R.string.kaithub_moxy_run_again)) }
+                }
                 if (run.status != "ready") Text(stringResource(rhythmStatus(run.status)), color = MaterialTheme.colorScheme.error)
                 if (run.result.isNotBlank()) {
                     Text(run.result)
@@ -534,6 +683,24 @@ private fun RhythmImage(index: Int, loadImage: suspend (Int) -> ByteArray) {
 private fun formattedTime(seconds: Long, zone: String): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
         .withZone(ZoneId.of(zone)).format(Instant.ofEpochSecond(seconds))
+
+private val rhythmKindLabels = linkedMapOf(
+    "text" to R.string.kaithub_rhythm_text,
+    "news" to R.string.kaithub_rhythm_news,
+    "vk" to R.string.kaithub_rhythm_vk,
+    "web" to R.string.kaithub_rhythm_web,
+    "calculate" to R.string.kaithub_rhythm_calculate,
+)
+
+private fun moxyStageLabel(stage: String?) = when (stage) {
+    "calculate" -> R.string.kaithub_work_activity_calculate
+    "web_search" -> R.string.kaithub_work_activity_web
+    "rss" -> R.string.kaithub_moxy_read_rss
+    "summarize" -> R.string.kaithub_moxy_summarize
+    "write" -> R.string.kaithub_work_activity_answer
+    "images" -> R.string.kaithub_moxy_generating_images
+    else -> R.string.kaithub_rhythm_running
+}
 
 private fun rhythmStatus(status: String) = when (status) {
     "ready" -> R.string.kaithub_rhythm_ready

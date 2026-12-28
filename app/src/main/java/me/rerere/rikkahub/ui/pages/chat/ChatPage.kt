@@ -2,13 +2,16 @@ package me.rerere.rikkahub.ui.pages.chat
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -71,6 +74,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.GlobalSearch
 import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
@@ -84,6 +88,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.chatProviders
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
+import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.kaithub.workCanvasDocuments
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.data.model.KaitHubChatMode
@@ -101,6 +106,7 @@ import me.rerere.rikkahub.ui.components.ai.ChatInput
 import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
 import me.rerere.rikkahub.ui.components.ai.FilesPicker
 import me.rerere.rikkahub.ui.components.ai.SearchMode
+import me.rerere.rikkahub.ui.components.ai.searchModeOf
 import me.rerere.rikkahub.ui.components.ai.completion.WorkspaceCompletionProvider
 import me.rerere.rikkahub.ui.components.ai.rememberChatAttachmentPickerActions
 import me.rerere.rikkahub.ui.components.canvas.LocalWorkCanvasOpener
@@ -113,6 +119,8 @@ import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.useEditState
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 import me.rerere.rikkahub.utils.base64Decode
 import me.rerere.rikkahub.utils.navigateToChatPage
 import org.koin.androidx.compose.koinViewModel
@@ -315,6 +323,17 @@ private fun ChatPageContent(
     val modelUnavailable = stringResource(R.string.model_list_select_model)
     val signedIn = LocalKaitHubProfile.current != null
     val generating = loadingJob != null
+    val isMoxy = tab == KaitHubTab.RHYTHM
+    val moxyState = if (isMoxy) {
+        when {
+            conversation.isAwaitingToolApproval -> MoxyVisualState.ATTENTION
+            generating && conversation.messageNodes.lastOrNull()?.currentMessage?.runningWorkAction() != null ->
+                MoxyVisualState.WORKING
+            generating -> MoxyVisualState.THINKING
+            errors.isNotEmpty() -> MoxyVisualState.ERROR
+            else -> MoxyVisualState.IDLE
+        }
+    } else MoxyVisualState.IDLE
     val latestCanvas = conversation.messageNodes.lastOrNull()?.currentMessage
         ?.takeIf { it.role == MessageRole.ASSISTANT }
         ?.workCanvasDocuments()?.lastOrNull()
@@ -334,12 +353,16 @@ private fun ChatPageContent(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     var showFilesSheet by remember { mutableStateOf(false) }
+    var showSearchPicker by remember { mutableStateOf(false) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var showWorkConnections by remember(conversation.id) { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
         setting = setting,
-        onAttachmentAdded = { showFilesSheet = false },
+        onAttachmentAdded = {
+            showSearchPicker = false
+            showFilesSheet = false
+        },
     )
     val allowAudioVideoAttachments =
         currentChatModel?.findProvider(setting.chatProviders) is ProviderSetting.Google
@@ -388,7 +411,8 @@ private fun ChatPageContent(
                     drawerState = drawerState,
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
-                    rhythm = tab == KaitHubTab.RHYTHM,
+                    rhythm = isMoxy,
+                    moxyState = moxyState,
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
@@ -498,10 +522,18 @@ private fun ChatPageContent(
                                 enabled = loadingJob == null && !conversation.isAwaitingToolApproval,
                                 onModeChange = vm::updateChatMode,
                                 onConnections = { showWorkConnections = true },
+                                onMedia = { navController.navigate(Screen.MediaCreationSessions) },
+                            )
+                            FilterChip(
+                                selected = searchModeOf(assistant.enableWebSearch, currentChatModel) != SearchMode.OFF,
+                                enabled = !generating,
+                                onClick = { showSearchPicker = true },
+                                label = { Text(stringResource(R.string.kaithub_chat_search)) },
+                                leadingIcon = { Icon(HugeIcons.GlobalSearch, null, Modifier.size(16.dp)) },
                             )
                         }
                     },
-                    belowInput = { KaitHubNavigation(tab) },
+                    belowInput = { KaitHubNavigation(tab, moxyState = moxyState) },
                     placeholder = when {
                         chatMode == KaitHubChatMode.CANVAS -> R.string.kaithub_canvas_input
                         tab == KaitHubTab.RHYTHM -> R.string.kaithub_rhythm_prompt
@@ -638,7 +670,7 @@ private fun ChatPageContent(
             )
         }
 
-        if (showFilesSheet) {
+        if (showFilesSheet || showSearchPicker) {
             ChatFilesPickerSheet(
                 inputState = inputState,
                 setting = setting,
@@ -648,7 +680,11 @@ private fun ChatPageContent(
                 vm = vm,
                 attachmentPickerActions = attachmentPickerActions,
                 onStartVoiceMode = onStartVoiceMode,
-                onDismiss = { showFilesSheet = false },
+                startWithSearch = showSearchPicker,
+                onDismiss = {
+                    showSearchPicker = false
+                    showFilesSheet = false
+                },
             )
         }
     }
@@ -664,6 +700,7 @@ private fun ChatFilesPickerSheet(
     vm: ChatVM,
     attachmentPickerActions: ChatAttachmentPickerActions,
     onStartVoiceMode: () -> Unit,
+    startWithSearch: Boolean,
     onDismiss: () -> Unit,
 ) {
     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
@@ -687,6 +724,7 @@ private fun ChatFilesPickerSheet(
         FilesPicker(
             conversation = conversation,
             state = inputState,
+            startWithSearch = startWithSearch,
             assistant = assistant,
             chatModel = chatModel,
             mcpManager = vm.mcpManager,
@@ -736,6 +774,7 @@ private fun TopBar(
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
     rhythm: Boolean,
+    moxyState: MoxyVisualState,
     onNewChat: () -> Unit,
     onShowBackgroundTasks: () -> Unit,
     onShowOverview: () -> Unit,
@@ -781,28 +820,34 @@ private fun TopBar(
                 },
                 color = Color.Transparent,
             ) {
-                Column {
-                    Text(
-                        text = if (rhythm) {
-                            stringResource(R.string.kaithub_nav_rhythm)
-                        } else {
-                            conversation.displayTitle.ifBlank { stringResource(R.string.chat_page_new_chat) }
-                        },
-                        maxLines = 1,
-                        style = MaterialTheme.typography.titleSmall,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (rhythm || chatModel != null) {
-                        val mode = conversation.config.kaitHubMode
-                        val modePrefix = if (mode.usesWorkTools) stringResource(mode.label) + " · " else ""
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (rhythm) MoxyAvatar(32.dp, state = moxyState, animated = true)
+                    Column {
                         Text(
-                            text = if (rhythm) stringResource(R.string.kaithub_rhythm_caption)
-                                else "$modePrefix${chatModel?.displayName.orEmpty()}",
-                            overflow = TextOverflow.Ellipsis,
+                            text = if (rhythm) {
+                                stringResource(R.string.kaithub_nav_rhythm)
+                            } else {
+                                conversation.displayTitle.ifBlank { stringResource(R.string.chat_page_new_chat) }
+                            },
                             maxLines = 1,
-                            color = LocalContentColor.current.copy(0.65f),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.titleSmall,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (rhythm || chatModel != null) {
+                            val mode = conversation.config.kaitHubMode
+                            val modePrefix = if (mode.usesWorkTools) stringResource(mode.label) + " · " else ""
+                            Text(
+                                text = if (rhythm) stringResource(moxyState.label)
+                                    else "$modePrefix${chatModel?.displayName.orEmpty()}",
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                color = LocalContentColor.current.copy(0.65f),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 }
             }

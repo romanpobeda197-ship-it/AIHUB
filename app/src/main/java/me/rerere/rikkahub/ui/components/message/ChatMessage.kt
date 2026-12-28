@@ -127,6 +127,7 @@ fun ChatMessage(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     compactWorkDetails: Boolean = false,
+    moxy: Boolean = false,
 ) {
     val message = node.messages[node.selectIndex]
     if (!loading && message.role == MessageRole.ASSISTANT && node.messages.size == 1 && message.parts.isEmptyUIMessage()) {
@@ -183,6 +184,7 @@ fun ChatMessage(
                     model = model,
                     assistant = assistant,
                     loading = loading,
+                    moxy = moxy,
                     modifier = Modifier.weight(1f)
                 )
                 ChatMessageUserAvatar(

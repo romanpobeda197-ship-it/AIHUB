@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Files02
+import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.WebDesign01
@@ -47,6 +48,7 @@ internal fun ChatModeChooser(
     enabled: Boolean,
     onModeChange: (KaitHubChatMode) -> Unit,
     onConnections: () -> Unit,
+    onMedia: () -> Unit,
 ) {
     var showModes by remember { mutableStateOf(false) }
 
@@ -72,6 +74,14 @@ internal fun ChatModeChooser(
                         },
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.kaithub_studio_media)) },
+                    leadingIcon = { Icon(HugeIcons.Image02, null) },
+                    onClick = {
+                        showModes = false
+                        onMedia()
+                    },
+                )
             }
         }
         if (mode.usesWorkTools) {

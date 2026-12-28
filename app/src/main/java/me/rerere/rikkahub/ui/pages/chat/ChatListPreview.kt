@@ -64,6 +64,8 @@ import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.SearchRemove
 import me.rerere.hugeicons.stroke.Wrench01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
+import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.model.Assistant
@@ -239,6 +241,7 @@ internal fun ChatListPreview(
                     round = round,
                     query = query,
                     assistant = assistant,
+                    moxy = conversation.id == rhythmChatId,
                     model = reply?.let { it.modelId?.let(modelById::get) ?: it.snapshotModel() },
                     isCurrent = currentIndex in round.firstIndex..round.lastIndex,
                     onClick = { onJumpToMessage(round.firstIndex) },
@@ -333,6 +336,7 @@ private fun PreviewRoundCard(
     round: PreviewRound,
     query: String,
     assistant: Assistant?,
+    moxy: Boolean,
     model: Model?,
     isCurrent: Boolean,
     onClick: () -> Unit,
@@ -392,7 +396,7 @@ private fun PreviewRoundCard(
             // 助手回复：两行，前面带模型图标区分角色
             if (round.reply != null && (round.replyText.isNotEmpty() || round.replyParts.hasAttachmentSummary())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PreviewReplyAvatar(assistant = assistant, model = model)
+                    if (moxy) MoxyAvatar(24.dp) else PreviewReplyAvatar(assistant = assistant, model = model)
                     Box(modifier = Modifier.weight(1f)) {
                         if (round.replyText.isNotEmpty()) {
                             HighlightedSnippet(

@@ -52,7 +52,6 @@ class ChatToolFactory(
     private val backgroundShellManager: BackgroundShellManager,
     private val providerManager: ProviderManager,
     private val filesManager: FilesManager,
-    private val externalSearchAvailable: Boolean = true,
     private val coreMemory: KaitHubCoreMemory? = null,
     private val workFiles: KaitHubWorkFiles? = null,
 ) {
@@ -76,7 +75,7 @@ class ChatToolFactory(
                     conversationId, settings.workCanvasAvailable, settings.workVersionsAvailable,
                 )?.let { addAll(it) }
             }
-            if (externalSearchAvailable && shouldUseExternalWebSearch(assistant, model)) {
+            if (shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))
             }
             addAll(localTools.getTools(assistant.localTools))
