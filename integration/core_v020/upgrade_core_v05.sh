@@ -83,7 +83,7 @@ known = {
     "rhythm.py": (None,),
     "rhythm_providers.py": (
         None,
-        "f0eb9f642f54d5b5fccdaef63ed5f4bffd392c0313d0857fcdae301833ff4863",
+        "e3ce46d36f50241141493b8fa890990e4326a0159d95e5f70555ea4f18b38cf3",
     ),
     "work_documents.py": (
         None,
