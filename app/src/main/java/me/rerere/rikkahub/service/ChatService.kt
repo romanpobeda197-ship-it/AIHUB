@@ -865,6 +865,8 @@ class ChatService(
             e.printStackTrace()
             val userError = when {
                 e is EmptyAgentResponseException -> IllegalStateException(context.getString(R.string.kaithub_empty_reply_error), e)
+                e is HttpException && e.message == "Request too large" ->
+                    IllegalStateException(context.getString(R.string.kaithub_chat_request_too_large), e)
                 e is SocketTimeoutException || e is HttpException && e.message == "Provider timed out" ->
                     IllegalStateException(context.getString(R.string.kaithub_chat_provider_timed_out), e)
                 else -> e

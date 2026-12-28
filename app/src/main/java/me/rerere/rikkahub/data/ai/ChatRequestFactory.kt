@@ -32,11 +32,15 @@ import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
+import me.rerere.rikkahub.data.ai.tools.CHAT_WEB_SCRAPE
 import me.rerere.rikkahub.data.ai.tools.CHAT_WEB_SEARCH
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
+import me.rerere.rikkahub.data.ai.tools.MoxyWebResearch
+import me.rerere.rikkahub.data.ai.tools.compactMoxyWebHistory
 import me.rerere.rikkahub.data.ai.tools.initialWebSearchQuery
 import me.rerere.rikkahub.data.ai.tools.initialWebSearchTool
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
+import me.rerere.rikkahub.data.ai.tools.useAiNewsFeeds
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -154,10 +158,9 @@ class ChatRequestFactory(
         val textCanvasMode = canvasMode &&
             !(provider.isKaitHubSharedProvider() && model.modelId == KAIT_HUB_AUTO_MODEL)
         val useWorkTools = workMode && !textCanvasMode
-        val initialSearch = history.initialWebSearchQuery().takeIf {
-            !textCanvasMode && BuiltInTools.Search !in model.tools
-        }
         val configuredAssistant = settings.getAssistantOf(conversation).forKaitHubMode(useWorkTools)
+        val initialSearch = history.initialWebSearchQuery(includeAiDigest = isMoxy && configuredAssistant.enableWebSearch)
+            .takeIf { !textCanvasMode && BuiltInTools.Search !in model.tools }
         val assistant = if (initialSearch != null) configuredAssistant.copy(enableWebSearch = true) else configuredAssistant
         return ChatTurnContext(
             settings = settings,
@@ -220,6 +223,12 @@ class ChatRequestFactory(
                 modelId = turn.model.id,
             )
         }
+        val research = if (turn.conversationId == rhythmChatId) {
+            MoxyWebResearch(
+                existingTools = messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.getTools().orEmpty(),
+                isAiBrief = turn.initialSearchQuery?.let { turn.settings.useAiNewsFeeds(it) } == true,
+            )
+        } else null
         val request = AgentRequest(
             provider = usageRecorder.wrap(
                 providerManager.getProviderByType(turn.providerSetting),
@@ -227,7 +236,7 @@ class ChatRequestFactory(
             ),
             providerSetting = turn.providerSetting,
             messages = if (search == null) messages else messages + search,
-            tools = turn.tools,
+            tools = if (research != null) turn.tools.map(research::wrap) else turn.tools,
             stream = turn.assistant.streamOutput,
             retry = turn.retryPolicy(),
             recoverEmptyResponse = turn.textCanvasMode || turn.providerSetting.isKaitHubSharedProvider(),
@@ -235,7 +244,8 @@ class ChatRequestFactory(
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>): StepRequest {
                 Log.i(TAG, "prepareStep: ${turn.model.id}")
-                return buildStep(turn, messages, processingStatus, canvasSource)
+                val excludedTools = research?.excludedTools().orEmpty()
+                return buildStep(turn, messages, processingStatus, canvasSource, excludedTools)
             }
 
             override suspend fun previewStep(message: UIMessage, newPartsFrom: Int) =
@@ -345,6 +355,7 @@ class ChatRequestFactory(
         messages: List<UIMessage>,
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
         canvasSource: String? = null,
+        excludedTools: Set<String> = emptySet(),
     ): StepRequest {
         val assistant = turn.assistant
         val requestMessages = buildList {
@@ -371,13 +382,23 @@ class ChatRequestFactory(
                     when {
                         BuiltInTools.Search in turn.model.tools && !turn.textCanvasMode ->
                             append("This chat has the selected model's built-in web search enabled. ")
-                        supportsTools && turn.tools.any { it.name == CHAT_WEB_SEARCH } ->
+                        supportsTools && turn.tools.any { it.name == CHAT_WEB_SEARCH } && CHAT_WEB_SEARCH !in excludedTools ->
                             append("You can search the live web in this chat with search_web. " +
                                 "Use it whenever the task depends on fresh or external facts, even without an explicit " +
                                 "search instruction. Cite the retrieved sources. " +
                                 "Only offer full page retrieval if scrape_web is available. ")
                         turn.initialSearchQuery != null ->
                             append("The app can run an explicit search before asking the model for a reply. ")
+                    }
+                    if (CHAT_WEB_SEARCH in excludedTools) {
+                        append("Finish using the verified findings already available. If there are fewer relevant " +
+                            "dated sources than requested, report the actual number. ")
+                    }
+                    if (CHAT_WEB_SCRAPE in excludedTools) append("Use the pages already read. ")
+                    if (supportsTools && turn.tools.any { it.name == "create_work_document" }) {
+                        append("When a file is requested, call create_work_document with the completed content " +
+                            "once you have enough material. For a research document, include actual source URLs, " +
+                            "then return a brief confirmation after the tool saves the file. ")
                     }
                     if (supportsTools && turn.tools.any { it.name == MOXY_DELEGATE_TASK_TOOL }) {
                         append("When the latest user message requests scheduled, recurring, or background work, call " +
@@ -467,7 +488,9 @@ class ChatRequestFactory(
             if (system.isNotBlank()) {
                 add(UIMessage.system(prompt = system).copy(isSynthetic = true))
             }
-            val history = messages.limitContext(assistant.contextMessageLimit).withContinuationHint()
+            val history = messages.limitContext(assistant.contextMessageLimit).withContinuationHint().let {
+                if (turn.conversationId == rhythmChatId) it.compactMoxyWebHistory() else it
+            }
             addAll(if (turn.textCanvasMode) history.forTextCanvas(canvasSource) else history)
         }.transforms(
             transformers = inputTransformers,
@@ -510,7 +533,7 @@ class ChatRequestFactory(
         } else {
             params
         }
-        return StepRequest(requestMessages, gatewayParams)
+        return StepRequest(requestMessages, gatewayParams, excludedToolNames = excludedTools)
     }
 }
 

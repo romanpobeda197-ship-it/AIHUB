@@ -68,6 +68,39 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `a step can stop offering research while leaving delivery tools available`() = runTest {
+        var searches = 0
+        var saved = 0
+        provider.stream { toolCall("call-search", "search") }
+        provider.stream { toolCall("call-save", "save") }
+        provider.stream { text("Saved") }
+        val researchHooks = object : AgentHooks by hooks {
+            override suspend fun prepareStep(messages: List<UIMessage>): StepRequest =
+                hooks.prepareStep(messages).copy(excludedToolNames = if (searches == 1) setOf("search") else emptySet())
+        }
+
+        val events = runToEnd(
+            request(tools = listOf(
+                tool("search") {
+                    searches++
+                    ok()
+                },
+                tool("save") {
+                    saved++
+                    ok()
+                },
+            )),
+            researchHooks,
+        )
+
+        assertEquals(listOf("search", "save"), provider.requests[0].params.tools.map { it.name })
+        assertEquals(listOf("save"), provider.requests[1].params.tools.map { it.name })
+        assertEquals(1, searches)
+        assertEquals(1, saved)
+        assertEquals(listOf("Saved"), events.finished().message.texts())
+    }
+
+    @Test
     fun `usage only stream retries once without emitting a blank reply`() = runTest {
         provider.stream {
             usage(prompt = 120, completion = 0)

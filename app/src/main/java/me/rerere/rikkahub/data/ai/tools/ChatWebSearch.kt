@@ -28,6 +28,8 @@ import java.time.temporal.ChronoUnit
 import kotlin.uuid.Uuid
 
 internal const val CHAT_WEB_SEARCH = "search_web"
+internal const val CHAT_WEB_SCRAPE = "scrape_web"
+private const val AI_NEWS_QUERY = "последние новости в сфере ИИ"
 
 private val explicitSearch = Regex(
     """^(?:(?:пожалуйста|please)[,\s]+)?(?:(?:поищи|найди|проверь|посмотри)\s+(?:в\s+)?(?:интернете|интернет|сети|вебе|онлайн)|погугли|загугли|search\s+(?:the\s+)?(?:web|internet)|look\s+(?:up|online))[\s:,.—-]+""",
@@ -41,6 +43,14 @@ private val aiNews = Regex(
     """^(?:(?:самые\s+)?(?:свежие|последние|актуальные)\s+)?новости\s+(?:в\s+сфере\s+|об?\s+|про\s+|из\s+мира\s+|по\s+теме\s+)?(?:ии|ai|искусственн(?:ый|ого|ом)\s+интеллект(?:а|е)?)\s*[.!?]?$|^(?:(?:latest|recent|fresh)\s+)?(?:ai news|news (?:about|on) ai)\s*[.!?]?$""",
     RegexOption.IGNORE_CASE,
 )
+private val latestAiDigest = Regex(
+    """^(?:пожалуйста,?\s+)?(?:подготовь|собери|сделай|дай|покажи)\s+(?:мне\s+)?(?:\S+\s+){0,6}(?:новостей|новости)\s+(?:в\s+сфере\s+|про\s+|об?\s+)?(?:ИИ|AI|искусственного интеллекта)\s+(?:за\s+(?:последние\s+)?(?:24\s+часа|сутки)|за\s+сегодня|сегодня)(?=[.!?,;]|$)""",
+    RegexOption.IGNORE_CASE,
+)
+private val backgroundRequest = Regex(
+    """(?:ежедневно|каждый\s+день|каждое\s+утро|по\s+расписанию|в\s+фоне)""",
+    RegexOption.IGNORE_CASE,
+)
 
 internal fun explicitChatSearchQuery(text: String): String? {
     val input = text.trim()
@@ -49,9 +59,11 @@ internal fun explicitChatSearchQuery(text: String): String? {
     return input.substring(prefix.range.last + 1).trim().take(400).ifBlank { null }
 }
 
-internal fun List<UIMessage>.initialWebSearchQuery(): String? {
+internal fun List<UIMessage>.initialWebSearchQuery(includeAiDigest: Boolean = false): String? {
     val message = lastOrNull()?.takeIf { it.role == MessageRole.USER && !it.isSynthetic } ?: return null
-    return explicitChatSearchQuery(message.parts.filterIsInstance<UIMessagePart.Text>().joinToString(" ") { it.text })
+    val text = message.parts.filterIsInstance<UIMessagePart.Text>().joinToString(" ") { it.text }.trim()
+    return if (includeAiDigest && latestAiDigest.containsMatchIn(text) && !backgroundRequest.containsMatchIn(text)) AI_NEWS_QUERY
+        else explicitChatSearchQuery(text)
 }
 
 internal val Settings.chatSearchOptions: SearchServiceOptions
