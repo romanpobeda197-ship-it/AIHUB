@@ -60,6 +60,7 @@ import me.rerere.rikkahub.data.kaithub.effectiveReasoningLevel
 import me.rerere.rikkahub.data.kaithub.isKaitHubSharedProvider
 import me.rerere.rikkahub.data.kaithub.looksLikeCanvasHtml
 import me.rerere.rikkahub.data.kaithub.parseCanvasAnswer
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.workCanvasDocuments
 import me.rerere.rikkahub.data.kaithub.workCanvasMaxBytes
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
@@ -328,6 +329,13 @@ class ChatRequestFactory(
                     }
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
+                }
+
+                if (turn.conversationId == rhythmChatId) {
+                    if (isNotEmpty()) appendLine().appendLine()
+                    append("In this conversation your name is Moxy, the personal task assistant in KaitHUB. " +
+                        "For a scheduled task, direct the user to the plan button in this chat to review " +
+                        "and confirm the schedule. Do not claim that a chat reply schedules a task.")
                 }
 
                 if (turn.workMode && !turn.textCanvasMode) {

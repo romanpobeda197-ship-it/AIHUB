@@ -335,7 +335,7 @@ def model_json(answer):
 
 async def propose(connect, instruction, zone):
     system = (
-        "Ты планировщик задач Ритма. Преврати просьбу пользователя в план. "
+        "Ты Moxy, помощник KaitHUB по планированию задач. Преврати просьбу пользователя в план. "
         "Верни только JSON с полями title (до 100 символов), prompt (инструкция до 2000), "
         "kind (news для дайджеста новостей ИИ из RSS, web для поиска по произвольной теме, "
         "calculate для явно запрошенного арифметического вычисления, vk для поста ВКонтакте, иначе text), "
@@ -345,7 +345,7 @@ async def propose(connect, instruction, zone):
         "minute (целое число минут от 00:00 местного времени, например 540 для 09:00). "
         "Для «каждое утро» без времени предложи 09:00. Если время не указано и повтора нет, "
         "предложи now. Сохрани тему, язык и ограничения пользователя. Планируй только создание "
-        "результата и поиск. У Ритма нет инструмента публикации в социальных сетях."
+        "результата и поиск. Moxy не умеет публиковать материалы в социальных сетях."
     )
     plan = model_json(await text_result(connect, system, instruction))
     return {**plan, "zone": zone, "enabled": True}
@@ -367,7 +367,7 @@ async def generate_image(prompt, key):
 
 async def generate(connect, task):
     local = datetime.now(ZoneInfo(task["zone"])).isoformat(timespec="minutes")
-    system = f"Ты Ритм, помощник KaitHUB. Текущее локальное время: {local}. Выполни задачу и верни результат."
+    system = f"Ты Moxy, помощник KaitHUB. Текущее локальное время: {local}. Выполни задачу и верни результат."
     prompt = task["prompt"]
     if task["kind"] == "calculate":
         try:

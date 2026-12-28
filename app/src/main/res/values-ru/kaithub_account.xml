@@ -101,7 +101,7 @@
   <string name="kaithub_rate_used">Использовано %1$d из %2$d вызовов.</string>
   <string name="kaithub_rate_reset">Сброс лимита: %1$s.</string>
   <string name="kaithub_rate_retry">Повторите через %1$d сек.</string>
-  <string name="kaithub_nav_rhythm">Ритм</string>
+  <string name="kaithub_nav_rhythm">Moxy</string>
   <string name="kaithub_nav_studio">Студия</string>
   <string name="kaithub_rhythm_prompt">Что запланируем?</string>
   <string name="kaithub_rhythm_caption">Планы и идеи</string>
@@ -131,7 +131,7 @@
   <string name="kaithub_settings_network_permissions">Сеть и разрешения</string>
   <string name="kaithub_settings_android_permissions">Разрешения Android</string>
   <string name="kaithub_settings_no_results">Настройки не найдены</string>
-  <string name="kaithub_rhythm_tasks">Задачи Ритма</string>
+  <string name="kaithub_rhythm_tasks">Задачи Moxy</string>
   <string name="kaithub_rhythm_new">Новое поручение</string>
   <string name="kaithub_rhythm_instruction">Что нужно сделать</string>
   <string name="kaithub_rhythm_example">Каждое утро в 9 подготовь пост для ВК с четырьмя картинками</string>
@@ -152,12 +152,12 @@
   <string name="kaithub_rhythm_time">Местное время (ЧЧ:ММ)</string>
   <string name="kaithub_rhythm_pause">Приостановить</string>
   <string name="kaithub_rhythm_inactive">Приостановлено</string>
-  <string name="kaithub_rhythm_paid">Ритм доступен с платным доступом к аккаунту.</string>
-  <string name="kaithub_rhythm_upgrade">На сервере KaitHUB нужно установить обновление Ритма.</string>
+  <string name="kaithub_rhythm_paid">Moxy доступен с платным доступом к аккаунту.</string>
+  <string name="kaithub_rhythm_upgrade">На сервере KaitHUB нужно установить обновление Moxy.</string>
   <string name="kaithub_rhythm_provider">Нужный сервис ещё не подключён на сервере.</string>
-  <string name="kaithub_rhythm_error">Ритм не смог выполнить запрос.</string>
+  <string name="kaithub_rhythm_error">Moxy не удалось выполнить запрос.</string>
   <string name="kaithub_rhythm_ready">Результат готов</string>
-  <string name="kaithub_rhythm_check_result">Откройте Ритм, чтобы посмотреть результат задачи.</string>
+  <string name="kaithub_rhythm_check_result">Откройте Moxy, чтобы посмотреть результат задачи.</string>
   <string name="kaithub_rhythm_images_problem">Часть иллюстраций не удалось создать.</string>
   <string name="kaithub_rhythm_interrupted">Выполнение прервано перезапуском сервера.</string>
   <string name="kaithub_rhythm_notification_multiple">Новые результаты задач: %1$d</string>
@@ -186,7 +186,7 @@
   <string name="kaithub_rhythm_web">Веб-поиск</string>
   <string name="kaithub_rhythm_calculate">Расчёт</string>
   <string name="kaithub_rhythm_calculation_failed">Не удалось вычислить выражение.</string>
-  <string name="kaithub_rhythm_vk_text_only">Ритм подготовит текст поста. Для иллюстраций нужно подключить генерацию изображений.</string>
-  <string name="kaithub_rhythm_export_filename">Результат Ритма.%1$s</string>
-  <string name="kaithub_rhythm_export_failed">Не удалось сохранить результат Ритма.</string>
+  <string name="kaithub_rhythm_vk_text_only">Moxy подготовит текст поста. Для иллюстраций нужно подключить генерацию изображений.</string>
+  <string name="kaithub_rhythm_export_filename">Результат Moxy.%1$s</string>
+  <string name="kaithub_rhythm_export_failed">Не удалось сохранить результат Moxy.</string>
 </resources>

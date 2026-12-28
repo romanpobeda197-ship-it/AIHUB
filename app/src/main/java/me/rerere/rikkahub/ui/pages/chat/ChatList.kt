@@ -67,6 +67,7 @@ import me.rerere.hugeicons.stroke.WebDesign01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
@@ -312,6 +313,11 @@ private fun ChatListNormal(
         // 工作区等配置在会话开始后以会话上固定的为准
         settings.getAssistantById(conversation.assistantId)?.withConversation(conversation)
     }
+    val displayAssistant = if (conversation.id == rhythmChatId) {
+        assistant?.copy(name = stringResource(R.string.kaithub_nav_rhythm))
+    } else {
+        assistant
+    }
     val modelById = remember(settings.providers) {
         settings.providers
             .flatMap { it.models }
@@ -393,7 +399,7 @@ private fun ChatListNormal(
                             node = node,
                             model = node.currentMessage.modelId?.let(modelById::get)
                                 ?: node.currentMessage.snapshotModel(),
-                            assistant = assistant,
+                            assistant = displayAssistant,
                             loading = loading && !compressing && index == loadingIndex,
                             onRegenerate = {
                                 onRegenerate(node.currentMessage)

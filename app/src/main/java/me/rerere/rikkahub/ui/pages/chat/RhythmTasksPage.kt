@@ -523,7 +523,7 @@ private fun RhythmImage(index: Int, loadImage: suspend (Int) -> ByteArray) {
     if (failed) Text(stringResource(R.string.kaithub_rhythm_error))
     if (image != null) {
         Image(image, contentDescription = stringResource(R.string.kaithub_rhythm_image, index + 1), modifier = Modifier.fillMaxWidth())
-        TextButton(onClick = { save.launch("rhythm-${index + 1}.webp") }) {
+        TextButton(onClick = { save.launch("Moxy-${index + 1}.webp") }) {
             Text(stringResource(R.string.kaithub_rhythm_save_image))
         }
     } else if (!failed) {

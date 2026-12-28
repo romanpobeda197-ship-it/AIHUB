@@ -410,7 +410,7 @@ def install_routes(mcp, connect, get_token):
             return reply({"error": "Generated file is too large"}, 413)
         return Response(content, media_type=work_documents.MIME_TYPES[kind], headers={
             **HEADERS,
-            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(f"Результат Ритма.{kind}", safe=""),
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(f"Результат Moxy.{kind}", safe=""),
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox; default-src 'none'",
         })
