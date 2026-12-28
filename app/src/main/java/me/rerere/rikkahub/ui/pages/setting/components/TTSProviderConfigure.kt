@@ -8,8 +8,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.View
 import me.rerere.hugeicons.stroke.ViewOff
@@ -26,6 +30,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.tts.provider.TTSProviderSetting
+import me.rerere.tts.provider.providers.ElevenLabsTTSProvider
 import me.rerere.ui.components.OutlinedNumberInput
 import me.rerere.ui.components.SelectTextField
 
@@ -125,7 +130,8 @@ fun TTSProviderConfigure(
 
                             TTSProviderSetting.ElevenLabs::class -> TTSProviderSetting.ElevenLabs(
                                 id = setting.id,
-                                name = "ElevenLabs TTS"
+                                name = "ElevenLabs TTS",
+                                voiceId = "",
                             )
 
                             TTSProviderSetting.FishAudio::class -> TTSProviderSetting.FishAudio(
@@ -504,6 +510,21 @@ private fun CardGroupScope.systemTTSItems(
     setting: TTSProviderSetting.SystemTTS,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
+    formItem(headlineContent = { Text(stringResource(R.string.kaithub_chat_voice_language)) }) {
+        val languages = listOf(
+            "" to stringResource(R.string.kaithub_chat_voice_device_language),
+            "ru" to stringResource(R.string.kaithub_chat_voice_russian),
+        )
+        SelectTextField(
+            value = languages.firstOrNull { it.first == setting.languageTag }?.second ?: setting.languageTag,
+            options = languages,
+            onOptionSelected = { (tag, _) -> onValueChange(setting.copy(languageTag = tag)) },
+            optionToString = { it.second },
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+        )
+    }
+
     // Speech Rate
     formItem(
         headlineContent = { Text(stringResource(R.string.setting_tts_page_speech_rate)) },
@@ -856,6 +877,7 @@ private fun CardGroupScope.elevenLabsTTSItems(
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
             modifier = Modifier.fillMaxWidth(),
+            visualTransformation = PasswordVisualTransformation(),
             placeholder = { Text("sk_...") },
         )
     }
@@ -900,19 +922,11 @@ private fun CardGroupScope.elevenLabsTTSItems(
         )
     }
 
-    // Voice ID
     formItem(
         headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
         supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
     ) {
-        OutlinedTextField(
-            value = setting.voiceId,
-            onValueChange = { newVoiceId ->
-                onValueChange(setting.copy(voiceId = newVoiceId))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("JBFqnCBsd6RMkjVDRZzb") }
-        )
+        ElevenLabsVoicePicker(setting, onValueChange)
     }
 
     // Stability
@@ -943,6 +957,72 @@ private fun CardGroupScope.elevenLabsTTSItems(
             modifier = Modifier.fillMaxWidth(),
             label = "0.75",
         )
+    }
+}
+
+@Composable
+private fun ElevenLabsVoicePicker(
+    setting: TTSProviderSetting.ElevenLabs,
+    onValueChange: (TTSProviderSetting) -> Unit,
+) {
+    val provider = remember { ElevenLabsTTSProvider() }
+    var voices by remember(setting.apiKey, setting.baseUrl) {
+        mutableStateOf<List<ElevenLabsTTSProvider.Voice>>(emptyList())
+    }
+    var loading by remember(setting.apiKey, setting.baseUrl) { mutableStateOf(false) }
+    var status by remember(setting.apiKey, setting.baseUrl) { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(setting.apiKey, setting.baseUrl, loading) {
+        if (!loading) return@LaunchedEffect
+        try {
+            voices = provider.listVoices(setting)
+            status = R.string.kaithub_chat_voice_no_voices.takeIf { voices.isEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            status = R.string.kaithub_chat_voice_load_error
+        }
+        loading = false
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (voices.isNotEmpty()) {
+            SelectTextField(
+                value = voices.firstOrNull { it.id == setting.voiceId }?.name.orEmpty(),
+                options = voices,
+                onOptionSelected = { onValueChange(setting.copy(voiceId = it.id)) },
+                optionToString = { it.name },
+                placeholder = { Text(stringResource(R.string.kaithub_chat_voice_choose)) },
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = true,
+            )
+        }
+        OutlinedTextField(
+            value = setting.voiceId,
+            onValueChange = { onValueChange(setting.copy(voiceId = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Voice ID") },
+        )
+        TextButton(
+            enabled = setting.apiKey.isNotBlank() && setting.baseUrl.isNotBlank() && !loading,
+            onClick = {
+                status = null
+                loading = true
+            },
+        ) {
+            Text(
+                stringResource(
+                    if (loading) R.string.kaithub_chat_voice_loading else R.string.kaithub_chat_voice_load,
+                )
+            )
+        }
+        status?.let {
+            Text(
+                stringResource(it),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

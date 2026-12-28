@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,6 +58,7 @@ import me.rerere.hugeicons.stroke.VolumeHigh
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.DEFAULT_SYSTEM_TTS_ID
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.getSelectedTTSProvider
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
@@ -95,6 +97,7 @@ private enum class SpeechTab(
 fun SettingSpeechPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var editingTTSProvider by remember { mutableStateOf<TTSProviderSetting?>(null) }
+    var addingElevenLabs by remember { mutableStateOf(false) }
     var editingASRProvider by remember { mutableStateOf<ASRProviderSetting?>(null) }
     val pagerState = rememberPagerState { SpeechTab.entries.size }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -159,6 +162,7 @@ fun SettingSpeechPage(vm: SettingVM = koinViewModel()) {
                         settings = settings,
                         onUpdateSettings = vm::updateSettings,
                         onEdit = { editingTTSProvider = it },
+                        onAddElevenLabs = { addingElevenLabs = true },
                     )
 
                     SpeechTab.ASR -> ASRProviderList(
@@ -169,6 +173,21 @@ fun SettingSpeechPage(vm: SettingVM = koinViewModel()) {
                 }
             }
         }
+    }
+
+    if (addingElevenLabs) {
+        AddTTSProviderSheet(
+            initial = remember { TTSProviderSetting.ElevenLabs(voiceId = "") },
+            onAdd = { provider ->
+                vm.updateSettings { latest ->
+                    latest.copy(
+                        ttsProviders = listOf(provider) + latest.ttsProviders,
+                        selectedTTSProviderId = provider.id,
+                    )
+                }
+            },
+            onDismiss = { addingElevenLabs = false },
+        )
     }
 
     editingTTSProvider?.let { provider ->
@@ -209,29 +228,44 @@ private fun TTSProviderList(
     settings: Settings,
     onUpdateSettings: ((Settings) -> Settings) -> Unit,
     onEdit: (TTSProviderSetting) -> Unit,
+    onAddElevenLabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        val newProviders = settings.ttsProviders.toMutableList().apply {
-            add(to.index, removeAt(from.index))
+        onUpdateSettings { latest ->
+            val fromIndex = latest.ttsProviders.indexOfFirst { it.id == from.key }
+            val toIndex = latest.ttsProviders.indexOfFirst { it.id == to.key }
+            if (fromIndex < 0 || toIndex < 0) return@onUpdateSettings latest
+            val reordered = latest.ttsProviders.toMutableList().apply {
+                add(toIndex, removeAt(fromIndex))
+            }
+            latest.copy(ttsProviders = reordered)
         }
-        onUpdateSettings { it.copy(ttsProviders = newProviders) }
     }
     var deleteTarget by remember { mutableStateOf<TTSProviderSetting?>(null) }
 
+    val selectedProvider = settings.getSelectedTTSProvider()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         state = lazyListState
     ) {
+        item {
+            ChatVoicePreview(
+                provider = selectedProvider,
+                onAddElevenLabs = onAddElevenLabs.takeIf {
+                    settings.ttsProviders.none { it is TTSProviderSetting.ElevenLabs }
+                },
+            )
+        }
         items(settings.ttsProviders, key = { it.id }) { provider ->
             ReorderableItem(
                 state = reorderableState,
                 key = provider.id
             ) { isDragging ->
-                val isSelected = settings.selectedTTSProviderId == provider.id
+                val isSelected = selectedProvider?.id == provider.id
                 SpeechProviderItem(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -249,9 +283,6 @@ private fun TTSProviderList(
                     onDelete = {
                         deleteTarget = provider
                     },
-                    action = if (isSelected) {
-                        { TTSTestButton() }
-                    } else null,
                 )
             }
         }
@@ -371,15 +402,32 @@ private fun AddTTSProviderButton(onAdd: (TTSProviderSetting) -> Unit) {
     }
 
     newProvider?.let { provider ->
-        ProviderEditSheet(
-            title = stringResource(R.string.setting_tts_page_add_provider),
+        AddTTSProviderSheet(
             initial = provider,
-            confirmText = stringResource(R.string.setting_tts_page_add),
-            onConfirm = onAdd,
+            onAdd = onAdd,
             onDismiss = { newProvider = null },
-        ) { value, onValueChange, modifier ->
-            TTSProviderConfigure(setting = value, onValueChange = onValueChange, modifier = modifier)
-        }
+        )
+    }
+}
+
+@Composable
+private fun AddTTSProviderSheet(
+    initial: TTSProviderSetting,
+    onAdd: (TTSProviderSetting) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ProviderEditSheet(
+        title = stringResource(R.string.setting_tts_page_add_provider),
+        initial = initial,
+        confirmText = stringResource(R.string.setting_tts_page_add),
+        onConfirm = onAdd,
+        onDismiss = onDismiss,
+        canConfirm = { provider ->
+            provider !is TTSProviderSetting.ElevenLabs ||
+                (provider.apiKey.isNotBlank() && provider.voiceId.isNotBlank())
+        },
+    ) { value, onValueChange, modifier ->
+        TTSProviderConfigure(setting = value, onValueChange = onValueChange, modifier = modifier)
     }
 }
 
@@ -459,8 +507,6 @@ private fun SpeechProviderItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     deletable: Boolean = true,
-    // 跟在标签后面的操作，比如试听
-    action: (@Composable () -> Unit)? = null,
 ) {
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -511,15 +557,8 @@ private fun SpeechProviderItem(
                     color = LocalContentColor.current.copy(alpha = 0.7f)
                 )
                 if (isSelected) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Tag(type = TagType.SUCCESS) {
-                            Text(stringResource(R.string.setting_tts_page_selected))
-                        }
-                        action?.invoke()
+                    Tag(type = TagType.SUCCESS) {
+                        Text(stringResource(R.string.setting_tts_page_selected))
                     }
                 }
             }
@@ -544,15 +583,65 @@ private fun SpeechProviderItem(
     }
 }
 
-// 用当前选中的 TTS 念一句测试文本，播放中再点一次停止
 @Composable
-private fun TTSTestButton() {
+private fun ChatVoicePreview(
+    provider: TTSProviderSetting?,
+    onAddElevenLabs: (() -> Unit)?,
+) {
+    val tts = LocalTTSState.current
+    val error by tts.error.collectAsStateWithLifecycle()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = CustomColors.listItemColors.containerColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.kaithub_chat_voice_title),
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
+            if (provider != null) {
+                Text(
+                    text = provider.name.ifBlank { stringResource(R.string.setting_tts_page_default_name) },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TTSTestButton(
+                    russianSample = provider is TTSProviderSetting.ElevenLabs ||
+                        (provider is TTSProviderSetting.SystemTTS && provider.languageTag == "ru"),
+                )
+                if (onAddElevenLabs != null) {
+                    TextButton(onClick = onAddElevenLabs) {
+                        Text(stringResource(R.string.kaithub_chat_voice_connect_elevenlabs))
+                    }
+                }
+            }
+            if (error != null) {
+                Text(
+                    stringResource(R.string.kaithub_chat_voice_playback_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TTSTestButton(russianSample: Boolean) {
     val tts = LocalTTSState.current
     val isSpeaking by tts.isSpeaking.collectAsState()
     val isAvailable by tts.isAvailable.collectAsState()
     if (!isAvailable) return
 
-    val testText = stringResource(R.string.setting_tts_page_test_text)
+    val testText = stringResource(
+        if (russianSample) R.string.kaithub_chat_voice_sample else R.string.setting_tts_page_test_text,
+    )
     val height = ButtonDefaults.ExtraSmallContainerHeight
     Button(
         onClick = {
@@ -580,7 +669,7 @@ private fun TTSTestButton() {
         )
         Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
         Text(
-            text = if (isSpeaking) stringResource(R.string.stop) else stringResource(R.string.test_tts),
+            text = if (isSpeaking) stringResource(R.string.stop) else stringResource(R.string.kaithub_chat_voice_preview),
             style = ButtonDefaults.textStyleFor(height),
         )
     }

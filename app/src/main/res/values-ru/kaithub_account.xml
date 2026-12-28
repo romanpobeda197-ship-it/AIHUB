@@ -169,4 +169,17 @@
   <string name="kaithub_canvas_input">Опишите, что создать в Canvas</string>
   <string name="kaithub_empty_reply_retry">Модель вернула пустой ответ. Повторяю запрос…</string>
   <string name="kaithub_empty_reply_error">Модель вернула пустой ответ. Повторите запрос или выберите другую модель.</string>
+  <string name="kaithub_chat_voice_title">Голос чата</string>
+  <string name="kaithub_chat_voice_connect_elevenlabs">Подключить ElevenLabs</string>
+  <string name="kaithub_chat_voice_playback_error">Не удалось воспроизвести озвучку. Проверьте движок и настройки голоса.</string>
+  <string name="kaithub_chat_voice_sample">Привет! Я Кэт. Так звучит мой голос в KaitHUB.</string>
+  <string name="kaithub_chat_voice_preview">Прослушать</string>
+  <string name="kaithub_chat_voice_language">Язык озвучки</string>
+  <string name="kaithub_chat_voice_device_language">Язык устройства</string>
+  <string name="kaithub_chat_voice_russian">Русский</string>
+  <string name="kaithub_chat_voice_no_voices">В аккаунте нет голосов. Можно ввести идентификатор голоса вручную.</string>
+  <string name="kaithub_chat_voice_load_error">Не удалось загрузить голоса. Проверьте подключение и доступ ключа к разделу Voices.</string>
+  <string name="kaithub_chat_voice_choose">Выбрать голос</string>
+  <string name="kaithub_chat_voice_loading">Загружаем голоса…</string>
+  <string name="kaithub_chat_voice_load">Загрузить голоса из ElevenLabs</string>
 </resources>

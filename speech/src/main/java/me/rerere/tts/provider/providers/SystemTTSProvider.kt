@@ -33,7 +33,8 @@ class SystemTTSProvider : TTSProvider<TTSProviderSetting.SystemTTS> {
                     val ttsInstance = tts ?: error("TextToSpeech instance is null")
 
                 // Set language
-                val locale = Locale.getDefault()
+                val locale = providerSetting.languageTag.takeIf { it.isNotBlank() }
+                    ?.let(Locale::forLanguageTag) ?: Locale.getDefault()
                 val langResult = ttsInstance.setLanguage(locale)
 
                 if (langResult == TextToSpeech.LANG_MISSING_DATA ||

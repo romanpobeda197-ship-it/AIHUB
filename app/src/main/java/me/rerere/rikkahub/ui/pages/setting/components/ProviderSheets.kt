@@ -102,6 +102,7 @@ internal fun <T> ProviderEditSheet(
     confirmText: String,
     onConfirm: (T) -> Unit,
     onDismiss: () -> Unit,
+    canConfirm: (T) -> Boolean = { true },
     content: @Composable (value: T, onValueChange: (T) -> Unit, modifier: Modifier) -> Unit,
 ) {
     var current by remember(initial) { mutableStateOf(initial) }
@@ -137,6 +138,7 @@ internal fun <T> ProviderEditSheet(
                     Text(stringResource(R.string.cancel))
                 }
                 Button(
+                    enabled = canConfirm(current),
                     onClick = {
                         onConfirm(current)
                         onDismiss()

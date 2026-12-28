@@ -169,4 +169,17 @@
   <string name="kaithub_canvas_input">Describe the page or app to build</string>
   <string name="kaithub_empty_reply_retry">Retrying after an empty reply…</string>
   <string name="kaithub_empty_reply_error">The model returned an empty reply. Try sending again or choose another model.</string>
+  <string name="kaithub_chat_voice_title">Chat voice</string>
+  <string name="kaithub_chat_voice_connect_elevenlabs">Connect ElevenLabs</string>
+  <string name="kaithub_chat_voice_playback_error">Couldn’t play the sample. Check the selected engine and voice settings.</string>
+  <string name="kaithub_chat_voice_sample">Привет! Я Кэт. Так звучит мой голос в KaitHUB.</string>
+  <string name="kaithub_chat_voice_preview">Listen</string>
+  <string name="kaithub_chat_voice_language">Speech language</string>
+  <string name="kaithub_chat_voice_device_language">Device language</string>
+  <string name="kaithub_chat_voice_russian">Russian</string>
+  <string name="kaithub_chat_voice_no_voices">There are no voices in this account. You can enter a voice ID manually.</string>
+  <string name="kaithub_chat_voice_load_error">Couldn’t load voices. Check the connection and the API key’s Voices access.</string>
+  <string name="kaithub_chat_voice_choose">Choose a voice</string>
+  <string name="kaithub_chat_voice_loading">Loading voices…</string>
+  <string name="kaithub_chat_voice_load">Load voices from ElevenLabs</string>
 </resources>

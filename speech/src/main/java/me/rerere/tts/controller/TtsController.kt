@@ -98,9 +98,11 @@ class TtsController(
 
     /** 选择/取消选择 Provider */
     fun setProvider(provider: TTSProviderSetting?) {
+        if (currentProvider == provider) return
+        stop()
+        _error.update { null }
         currentProvider = provider
         _isAvailable.update { provider != null }
-        if (provider == null) stop()
     }
 
     /**
