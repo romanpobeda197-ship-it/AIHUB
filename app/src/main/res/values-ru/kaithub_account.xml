@@ -205,4 +205,12 @@
   <string name="kaithub_moxy_read_rss">Читаю новостные ленты</string>
   <string name="kaithub_moxy_summarize">Готовлю сводку по источникам</string>
   <string name="kaithub_moxy_generating_images">Создаю изображения</string>
+  <string name="kaithub_chat_search_running">Поиск в %1$s · %2$s</string>
+  <string name="kaithub_chat_search_unavailable">Сервис поиска не ответил</string>
+  <string name="kaithub_chat_search_no_results">Результаты не найдены</string>
+  <string name="kaithub_chat_search_sources">Найденные источники</string>
+  <string name="kaithub_chat_action_running">Выполняю · %1$s</string>
+  <string name="kaithub_chat_action_finished">Завершено · %1$s</string>
+  <string name="kaithub_chat_action_failed">Ошибка · %1$s</string>
+  <string name="kaithub_chat_provider_timed_out">Провайдер модели не ответил вовремя.</string>
 </resources>

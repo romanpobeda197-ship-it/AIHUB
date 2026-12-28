@@ -63,10 +63,6 @@ import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.AiMagic
-import me.rerere.hugeicons.stroke.ComputerTerminal01
-import me.rerere.hugeicons.stroke.FolderCode
-import me.rerere.hugeicons.stroke.Github
-import me.rerere.hugeicons.stroke.WebDesign01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
@@ -443,12 +439,10 @@ private fun ChatListNormal(
                             compactWorkDetails = true,
                         )
                     }
-                    if (loading && index == loadingIndex) {
-                        ChatLoadingIndicator(
-                            processingStatus = processingStatus,
-                            action = if (!compressing) node.currentMessage.runningWorkAction() else null,
-                            moxy = isMoxy,
-                        )
+                    if (loading && index == loadingIndex &&
+                        (compressing || node.currentMessage.runningWorkAction() == null)
+                    ) {
+                        ChatLoadingIndicator(processingStatus = processingStatus, moxy = isMoxy)
                     }
                 }
             }
@@ -551,18 +545,8 @@ private fun ChatListNormal(
 }
 
 @Composable
-private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null, moxy: Boolean = false) {
-    val icon = when (action) {
-        R.string.kaithub_work_activity_github -> HugeIcons.Github
-        R.string.kaithub_work_activity_terminal -> HugeIcons.ComputerTerminal01
-        R.string.kaithub_work_activity_read_source,
-        R.string.kaithub_work_activity_read_file,
-        R.string.kaithub_work_activity_edit_file -> HugeIcons.FolderCode
-        R.string.kaithub_work_activity_save_canvas,
-        R.string.kaithub_work_activity_web -> HugeIcons.WebDesign01
-        else -> HugeIcons.AiMagic
-    }
-    val state = if (action == null) MoxyVisualState.THINKING else MoxyVisualState.WORKING
+private fun ChatLoadingIndicator(processingStatus: String?, moxy: Boolean = false) {
+    val state = MoxyVisualState.THINKING
     val container = if (moxy) {
         val shape = RoundedCornerShape(16.dp)
         val motion = moxyMotionEnabled()
@@ -581,9 +565,9 @@ private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (moxy) MoxyAvatar(24.dp, state = state)
-        else Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        else Icon(HugeIcons.AiMagic, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            text = processingStatus ?: stringResource(action ?: R.string.kaithub_work_activity_answer),
+            text = processingStatus ?: stringResource(R.string.kaithub_work_activity_answer),
             modifier = Modifier.shimmer(
                 isLoading = !moxy,
                 shimmerColor = Color.White,

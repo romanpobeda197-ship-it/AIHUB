@@ -205,4 +205,12 @@
   <string name="kaithub_moxy_read_rss">Reading news feeds</string>
   <string name="kaithub_moxy_summarize">Summarizing sources</string>
   <string name="kaithub_moxy_generating_images">Generating images</string>
+  <string name="kaithub_chat_search_running">Searching %1$s · %2$s</string>
+  <string name="kaithub_chat_search_unavailable">Search unavailable</string>
+  <string name="kaithub_chat_search_no_results">No results found</string>
+  <string name="kaithub_chat_search_sources">Sources found</string>
+  <string name="kaithub_chat_action_running">Working on %1$s</string>
+  <string name="kaithub_chat_action_finished">Finished · %1$s</string>
+  <string name="kaithub_chat_action_failed">Failed · %1$s</string>
+  <string name="kaithub_chat_provider_timed_out">The model provider timed out.</string>
 </resources>

@@ -213,6 +213,12 @@ fun ChatMessage(
                 compactWorkDetails = compactWorkDetails && message.role == MessageRole.ASSISTANT,
             )
 
+            if (!loading && message.role == MessageRole.ASSISTANT &&
+                message.parts.none { it is UIMessagePart.Text && it.text.isNotBlank() }
+            ) {
+                ChatSearchSources(message.getTools())
+            }
+
             message.translation?.let { translation ->
                 CollapsibleTranslationText(
                     content = translation,
@@ -363,7 +369,10 @@ private fun MessagePartsBlock(
                     val isReasoningOnlyBlock = block.steps.fastAll { it is ThinkingStep.ReasoningStep }
                     // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
                     val firstPendingIndex = block.steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
-                    if (compactWorkDetails && loading && firstPendingIndex == -1) return@fastForEach
+                    if (compactWorkDetails && loading && firstPendingIndex == -1) {
+                        ChatWorkTrace(block.steps)
+                        return@fastForEach
+                    }
                     val collapsedVisibleCount = if (firstPendingIndex == -1) {
                         COLLAPSED_VISIBLE_STEPS
                     } else {

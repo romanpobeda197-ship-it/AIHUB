@@ -211,10 +211,17 @@ object SearchWebToolUI : ToolUIRenderer {
         context.content?.jsonObjectOrNull?.get("items")?.jsonArray ?: emptyList()
 
     override fun hasSummary(context: ToolUIContext): Boolean =
-        context.content.getStringContent("answer") != null || items(context).isNotEmpty()
+        context.content.getStringContent("answer") != null || items(context).isNotEmpty() ||
+            context.content.getStringContent("provider") != null
 
     @Composable
     override fun Summary(context: ToolUIContext) {
+        context.content.getStringContent("provider")?.let { provider ->
+            Text(provider, style = MaterialTheme.typography.labelSmall)
+        }
+        if (context.content.getStringContent("error") != null) {
+            Text(stringResource(R.string.kaithub_chat_search_unavailable), style = MaterialTheme.typography.labelSmall)
+        }
         context.content.getStringContent("answer")?.let { answer ->
             Text(
                 text = answer,

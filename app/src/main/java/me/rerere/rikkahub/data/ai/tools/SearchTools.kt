@@ -1,11 +1,17 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.datastore.Settings
@@ -21,7 +27,7 @@ fun createSearchTools(settings: Settings): Set<Tool> {
     return buildSet {
         add(
             Tool(
-                name = "search_web",
+                name = CHAT_WEB_SEARCH,
                 description = """
                     Search the web for up-to-date or specific information.
                     Use this when the user asks for the latest news, current facts, or needs verification.
@@ -59,28 +65,50 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                     val service = SearchService.getService(options)
                     service.parameters(options)
                 },
-                execute = {
-                    val options = settings.searchServices.getOrElse(
-                        index = settings.searchServiceSelected,
-                        defaultValue = { SearchServiceOptions.DEFAULT })
+                execute = { arguments ->
+                    val options = settings.chatSearchOptions
                     val service = SearchService.getService(options)
-                    val result = service.search(
-                        params = it.jsonObject,
-                        commonOptions = settings.searchCommonOptions,
-                        serviceOptions = options,
-                    ).getOrThrow().copy(retrievedAt = Clock.System.now().toString())
-                    val results =
-                        JsonInstantPretty.encodeToJsonElement(result).jsonObject.let { json ->
-                            val map = json.toMutableMap()
-                            map["items"] =
-                                JsonArray(map["items"]!!.jsonArray.mapIndexed { index, item ->
-                                    JsonObject(item.jsonObject.toMutableMap().apply {
-                                        put("id", JsonPrimitive(Uuid.random().toString().take(6)))
-                                        put("index", JsonPrimitive(index + 1))
-                                    })
-                                })
-                            JsonObject(map)
+                    val input = arguments.jsonObject
+                    val query = input.stringValue("query").orEmpty()
+                    var provider = options.displayName
+                    val result = try {
+                        withTimeoutOrNull(14_000) {
+                            val feedResult = if (settings.useAiNewsFeeds(query)) {
+                                searchAiNewsFeeds(settings.searchCommonOptions.resultSize).takeIf { it.items.isNotEmpty() }
+                            } else null
+                            if (feedResult != null) {
+                                provider = settings.chatSearchProvider(query)
+                                feedResult
+                            } else {
+                                val found = service.search(input, settings.searchCommonOptions, options)
+                                currentCoroutineContext().ensureActive()
+                                found.getOrThrow()
+                            }
                         }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val results = if (result == null) {
+                        buildJsonObject {
+                            put("error", "Search provider unavailable")
+                            put("provider", provider)
+                            put("items", JsonArray(emptyList()))
+                        }
+                    } else {
+                        val payload = JsonInstantPretty.encodeToJsonElement(
+                            result.copy(retrievedAt = Clock.System.now().toString())
+                        ).jsonObject.toMutableMap()
+                        payload["provider"] = JsonPrimitive(provider)
+                        payload["items"] = JsonArray(payload.getValue("items").jsonArray.mapIndexed { index, item ->
+                            JsonObject(item.jsonObject.toMutableMap().apply {
+                                put("id", JsonPrimitive(Uuid.random().toString().take(6)))
+                                put("index", JsonPrimitive(index + 1))
+                            })
+                        })
+                        JsonObject(payload)
+                    }
                     listOf(UIMessagePart.Text(results.toString()))
                 }
             )

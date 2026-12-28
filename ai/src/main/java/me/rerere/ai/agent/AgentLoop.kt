@@ -104,12 +104,12 @@ internal class AgentLoop(
         } else {
             generate(step.messages, params, base)
         }
-        if (request.recoverEmptyResponse && request.stream && !generated.hasAnswer()) {
+        if (request.recoverEmptyResponse && request.stream && !generated.hasAnswerAfter(base)) {
             events.emit(AgentEvent.RetryingEmptyResponse)
             generated = generate(step.messages, params, base)
         }
         val finished = hooks.finishStep(generated, newPartsFrom = base.parts.size)
-        if (request.recoverEmptyResponse && !finished.hasAnswer()) throw EmptyAgentResponseException()
+        if (request.recoverEmptyResponse && !finished.hasAnswerAfter(base)) throw EmptyAgentResponseException()
         update(finished.copy(finishedAt = now()))
     }
 
@@ -152,7 +152,7 @@ internal class AgentLoop(
                         throw StreamChunkHandlingException(e)
                     }
                 }
-                if (request.recoverEmptyResponse && filtered && !attempt.hasAnswer()) {
+                if (request.recoverEmptyResponse && filtered && !attempt.hasAnswerAfter(base)) {
                     throw EmptyAgentResponseException()
                 }
                 attempt.withStepStats(base, firstChunk?.elapsedNow() ?: Duration.ZERO)
@@ -254,11 +254,20 @@ internal class AgentLoop(
     }
 }
 
-private fun UIMessage.hasAnswer(): Boolean = !parts.isEmptyInputMessage() || parts.any {
-    when (it) {
-        is UIMessagePart.Tool -> it.toolName.isNotBlank()
-        is UIMessagePart.ServerTool -> true
-        else -> false
+private fun UIMessage.hasAnswerAfter(base: UIMessage): Boolean {
+    val previousText = base.parts.lastOrNull() as? UIMessagePart.Text
+    val currentText = parts.getOrNull(base.parts.lastIndex) as? UIMessagePart.Text
+    if (previousText != null && currentText != null && currentText.text != previousText.text &&
+        currentText.text.isNotBlank()
+    ) return true
+
+    val added = parts.drop(base.parts.size)
+    return !added.isEmptyInputMessage() || added.any {
+        when (it) {
+            is UIMessagePart.Tool -> it.toolName.isNotBlank()
+            is UIMessagePart.ServerTool -> true
+            else -> false
+        }
     }
 }
 

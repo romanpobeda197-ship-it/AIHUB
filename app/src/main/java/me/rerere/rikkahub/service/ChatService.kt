@@ -37,6 +37,7 @@ import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.util.HttpException
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -753,7 +754,7 @@ class ChatService(
             // 它会挂起也可能失败，期间或失败后不能还指着上一轮的回复
             session.replyMessageId.value = target.continuedMessageId
 
-            val turn = requestFactory.createContext(settings, conversation)
+            val turn = requestFactory.createContext(settings, conversation, target.history)
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
             } else {
@@ -773,9 +774,8 @@ class ChatService(
                 runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
                     when (event) {
                         is AgentEvent.MessageUpdated -> {
-                            session.processingStatus.value = if (turn.workMode) {
+                            session.processingStatus.value =
                                 event.message.runningWorkAction()?.let { context.getString(it) }
-                            } else null
                             session.update { it.upsertMessage(target.nodeId, event.message) }
                             session.replyMessageId.value = event.message.id
                             // 通知等边缘副作用由 ChatNotificationManager 消费；
@@ -813,7 +813,7 @@ class ChatService(
                 if (draftId != null && target.continuedMessageId == null) {
                     session.update { current ->
                         val draft = current.getMessageNodeByMessageId(draftId)?.messages?.firstOrNull { it.id == draftId }
-                        if (draft?.parts?.none { it is UIMessagePart.Notice } == true) {
+                        if (draft?.parts?.none { it is UIMessagePart.Notice || it is UIMessagePart.Tool && it.isExecuted } == true) {
                             current.deleteMessage(draftId) ?: current
                         } else current
                     }
@@ -862,9 +862,12 @@ class ChatService(
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.inbox.pause()
             e.printStackTrace()
-            val userError = if (e is EmptyAgentResponseException) {
-                IllegalStateException(context.getString(R.string.kaithub_empty_reply_error), e)
-            } else e
+            val userError = when {
+                e is EmptyAgentResponseException -> IllegalStateException(context.getString(R.string.kaithub_empty_reply_error), e)
+                e is SocketTimeoutException || e is HttpException && e.message == "Provider timed out" ->
+                    IllegalStateException(context.getString(R.string.kaithub_chat_provider_timed_out), e)
+                else -> e
+            }
             addError(userError, conversationId, title = context.getString(R.string.error_title_generation))
             Logging.log(TAG, "runTurn: $e")
             Logging.log(TAG, e.stackTraceToString())
@@ -904,7 +907,7 @@ class ChatService(
     // 模型不支持工具调用时，搜索和 MCP 工具都不会生效，提醒一下
     private fun warnIfToolsUnavailable(turn: ChatTurnContext, conversationId: Uuid) {
         if (turn.textCanvasMode || ModelAbility.TOOL in turn.model.abilities) return
-        if (shouldUseExternalWebSearch(turn.assistant, turn.model) ||
+        if (turn.initialSearchQuery == null && shouldUseExternalWebSearch(turn.assistant, turn.model) ||
             mcpManager.getAllAvailableTools(turn.assistant).isNotEmpty()
         ) {
             addError(

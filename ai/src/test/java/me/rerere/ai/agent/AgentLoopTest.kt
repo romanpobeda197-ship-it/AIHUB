@@ -99,6 +99,26 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `prefetched search runs before the first model call and does not mask an empty stream`() = runTest {
+        val search = UIMessagePart.Tool("call-search", "search_web", "{}")
+        val seeded = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(search))
+        provider.stream { finish() }
+        provider.result(UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text("Sources summarized"))))
+
+        val events = runToEnd(request(
+            messages = listOf(UIMessage.user("Search the web"), seeded),
+            tools = listOf(tool("search_web") { ok() }),
+        ).copy(recoverEmptyResponse = true))
+
+        assertTrue(provider.requests.first().messages.last().tool("call-search").isExecuted)
+        assertTrue(events.filterIsInstance<AgentEvent.MessageUpdated>().any {
+            it.message.tool("call-search").startedAt != null && !it.message.tool("call-search").isExecuted
+        })
+        assertEquals(2, provider.requests.size)
+        assertEquals(listOf("Sources summarized"), events.finished().message.texts())
+    }
+
+    @Test
     fun `reply without tool calls completes after one request`() = runTest {
         provider.stream {
             text("hello")
