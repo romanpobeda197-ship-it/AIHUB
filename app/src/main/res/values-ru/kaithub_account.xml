@@ -183,4 +183,10 @@
   <string name="kaithub_chat_voice_loading">Загружаем голоса…</string>
   <string name="kaithub_chat_voice_load">Загрузить голоса из ElevenLabs</string>
   <string name="kaithub_canvas_incomplete_html">Модель вернула неполный HTML. Попросите её прислать страницу целиком.</string>
+  <string name="kaithub_rhythm_web">Веб-поиск</string>
+  <string name="kaithub_rhythm_calculate">Расчёт</string>
+  <string name="kaithub_rhythm_calculation_failed">Не удалось вычислить выражение.</string>
+  <string name="kaithub_rhythm_vk_text_only">Ритм подготовит текст поста. Для иллюстраций нужно подключить генерацию изображений.</string>
+  <string name="kaithub_rhythm_export_filename">Результат Ритма.%1$s</string>
+  <string name="kaithub_rhythm_export_failed">Не удалось сохранить результат Ритма.</string>
 </resources>

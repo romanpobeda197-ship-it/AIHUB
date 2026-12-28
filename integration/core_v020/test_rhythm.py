@@ -1,3 +1,4 @@
+import base64
 import sqlite3
 import tempfile
 import time
@@ -97,6 +98,30 @@ class RhythmScheduleTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/rhythm").json()["runs"], [])
         self.assertEqual(self.client.get(image_path).status_code, 404)
         self.assertEqual(self.save(task_id).status_code, 404)
+
+    def test_result_export_is_available_only_to_owner(self):
+        self.grant(self.uid)
+        self.assertEqual(self.save(str(uuid.uuid4())).status_code, 200)
+        with rhythm.open_db(self.connect) as db, db:
+            task = rhythm.claim(db, int(time.time()))
+        with rhythm.open_db(self.connect) as db, db:
+            rhythm.complete(db, task, "ready", "Утренняя сводка",
+                            [{"title": "Источник", "url": "https://example.com/news"}])
+
+        base = f"/api/v1/rhythm/runs/{task['run_id']}/export"
+        txt = self.client.get(f"{base}/txt")
+        self.assertEqual(txt.status_code, 200)
+        self.assertIn("Утренняя сводка", txt.text)
+        self.assertIn("https://example.com/news", txt.text)
+        self.assertEqual(txt.headers["Cache-Control"], "no-store")
+        self.assertTrue(txt.headers["Content-Disposition"].startswith("attachment;"))
+        self.assertTrue(self.client.get(f"{base}/pdf").content.startswith(b"%PDF-"))
+        self.assertTrue(self.client.get(f"{base}/docx").content.startswith(b"PK"))
+        self.assertEqual(self.client.get(f"{base}/html").status_code, 400)
+        self.grant(self.other)
+        self.assertEqual(self.client.get(f"{base}/txt").status_code, 404)
+        self.grant(self.uid, enabled=False)
+        self.assertEqual(self.client.get(f"{base}/txt").status_code, 403)
 
     def test_daily_wall_time_and_revocation_before_execution(self):
         self.grant(self.uid)
@@ -209,3 +234,39 @@ class RhythmGenerationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((status, result, images), ("ready", "Вышла модель.", []))
         self.assertEqual(links, [{"title": "Model", "url": "https://example.com/model"}])
         self.assertIn("A release", summarize.await_args.args[2])
+
+
+    async def test_calculation_is_exact_without_calling_the_model(self):
+        task = {"zone": "Europe/Moscow", "kind": "calculate", "prompt": "2 * 1500 + 3 * 500"}
+        with patch.object(rhythm_providers, "text_result", new_callable=AsyncMock) as model:
+            self.assertEqual(await rhythm_providers.generate(None, task),
+                             ("ready", "2 * 1500 + 3 * 500 = 4500", [], []))
+            with self.assertRaisesRegex(rhythm_providers.TaskError, "calculation_failed"):
+                await rhythm_providers.generate(None, dict(task, prompt="2**2048"))
+        model.assert_not_awaited()
+
+    async def test_yandex_web_search_uses_public_links_from_its_results(self):
+        xml = """<yandexsearch><response><results><grouping><group>
+            <doc><url>https://example.com/news</url><title>Новая <hlword>модель</hlword></title>
+              <passages><passage>Описание.</passage></passages></doc>
+            <doc><url>javascript:alert(1)</url><title>Invalid link</title></doc>
+        </group></grouping></results></response></yandexsearch>"""
+        answer = {"rawData": base64.b64encode(xml.encode()).decode()}
+        with (patch.object(rhythm_providers, "yandex_config", return_value=("test-key", "test-folder")),
+              patch.object(rhythm_providers, "request_json", new_callable=AsyncMock, return_value=answer) as fetch):
+            result = await rhythm_providers.wide_search("Модели ИИ")
+
+        self.assertEqual(result, [{"url": "https://example.com/news", "title": "Новая модель", "snippet": "Описание."}])
+        self.assertEqual(fetch.await_args.kwargs["json"]["folderId"], "test-folder")
+        self.assertEqual(fetch.await_args.kwargs["headers"], {"Authorization": "Api-Key test-key"})
+
+    async def test_vk_draft_is_available_without_an_image_key(self):
+        task = {"zone": "Europe/Moscow", "kind": "vk", "prompt": "Весенняя рыбалка"}
+        with (patch.object(rhythm_providers.model_gateway, "provider_key", return_value="teamo"),
+              patch.object(rhythm_providers, "image_key", return_value=None),
+              patch.object(rhythm_providers, "text_result", new_callable=AsyncMock,
+                           return_value='{"post":"Новый пост","shots":["Река","Лодка","Рассвет","Рыбак"]}')):
+            self.assertTrue(rhythm_providers.capabilities()["vk"])
+            self.assertFalse(rhythm_providers.capabilities()["images"])
+            self.assertEqual(await rhythm_providers.generate(None, task),
+                             ("images_unavailable", "Новый пост", [], []))

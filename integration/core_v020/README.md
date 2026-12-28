@@ -77,19 +77,29 @@ Without a Brave key, news tasks use public AI-industry RSS and Atom feeds
 (TechCrunch, Ars Technica, The Verge and Habr). The model selects relevant
 stories published in the last 24 hours and the result includes their original
 links. With a Brave key, the existing web search supports topics beyond those
-feeds. Both modes use the Core's existing chat model for the summary.
+feeds. Both modes use the Core's existing chat model for the summary. To smoke-test
+RSS, leave Brave unconfigured, choose a News task about the AI industry and
+select Run now. Open the result in Rhythm. A scheduled test can use 09:00
+and the Europe/Moscow timezone.
 
-Use the same
-owner-only secret file permissions as `.kaithub-private/teamorouter.key`.
+The Web search task uses Yandex Search API when both its key and folder ID are
+configured. If Yandex is unconfigured, it can use an existing Brave key.
+Rhythm's Calculate tasks use the same arithmetic evaluator as Work. A saved
+text result can be exported as TXT, PDF, or DOCX from the results screen.
+
+Use the same owner-only secret file permissions as `.kaithub-private/teamorouter.key`.
 
 | Integration | Environment variable | File relative to Core's `app/` |
 | --- | --- | --- |
 | Brave Search for broader web search (optional) | `KAITHUB_RHYTHM_BRAVE_KEY` | `.kaithub-private/rhythm-brave.key` |
+| Yandex Search API key with `yc.search-api.execute` | `KAITHUB_RHYTHM_YANDEX_KEY` | `.kaithub-private/rhythm-yandex.key` |
+| Yandex Search API folder ID | `KAITHUB_RHYTHM_YANDEX_FOLDER_ID` | `.kaithub-private/rhythm-yandex-folder.id` |
 | OpenAI image generation | `KAITHUB_RHYTHM_IMAGE_KEY` | `.kaithub-private/rhythm-image.key` |
 
 `KAITHUB_RHYTHM_IMAGE_MODEL` defaults to `gpt-image-1`. VK tasks prepare a post
 and save its generated images in the account's private results. The owner can copy
-the text and save the images in Android.
+the text and save the images in Android. Without an image key, a VK task still
+produces a text draft.
 
 Administrators have Rhythm access. After payment is verified, an administrator or
 the billing integration grants access with

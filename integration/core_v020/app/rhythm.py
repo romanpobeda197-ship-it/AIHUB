@@ -8,15 +8,19 @@ import time
 import uuid
 from contextlib import asynccontextmanager, closing
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from anyio import CapacityLimiter, to_thread
 from starlette.responses import JSONResponse, Response
 
 import rhythm_providers
 import tool_registry
+import work_documents
 
 BASE = "/api/v1/rhythm"
-KINDS = {"text", "news", "vk"}
+KINDS = {"text", "news", "vk", "web", "calculate"}
+EXPORTS = {"txt", "pdf", "docx"}
 HEADERS = {"Cache-Control": "no-store"}
 LOGGER = logging.getLogger(__name__)
 
@@ -113,6 +117,11 @@ def validate_task(data):
         raise ValueError("Invalid timezone")
     title.encode("utf-8")
     prompt.encode("utf-8")
+    if kind == "calculate":
+        try:
+            work_documents.calculate(prompt)
+        except work_documents.DocumentError as error:
+            raise ValueError("Invalid arithmetic expression") from error
     return title.strip(), kind, prompt.strip(), minute, ZoneInfo(zone).key, int(enabled), schedule
 
 
@@ -266,6 +275,7 @@ async def body(request):
 def install_routes(mcp, connect, get_token):
     with open_db(connect) as db, db:
         init_schema(db)
+    export_limiter = CapacityLimiter(1)
 
     def account(db):
         user = tool_registry.require_account(db, get_token())
@@ -367,6 +377,43 @@ def install_routes(mcp, connect, get_token):
             except PermissionError:
                 return reply({"error": "Rhythm subscription required"}, 403)
             return reply({"events": get_events(db, uid, after)})
+
+    @mcp.custom_route(BASE + "/runs/{run_id}/export/{kind}", methods=["GET"])
+    async def export_run(request):
+        kind = request.path_params["kind"]
+        if kind not in EXPORTS:
+            return reply({"error": "Unsupported export format"}, 400)
+        with open_db(connect) as db:
+            try:
+                uid = account(db)
+            except PermissionError:
+                return reply({"error": "Rhythm subscription required"}, 403)
+            row = db.execute(
+                "SELECT title,result,sources FROM rhythm_runs WHERE user_id = ? AND id = ? AND result != ''",
+                (uid, request.path_params["run_id"]),
+            ).fetchone()
+        if row is None:
+            return reply({"error": "Result not found"}, 404)
+
+        lines = ["# " + row["title"], row["result"]]
+        sources = json.loads(row["sources"])
+        if sources:
+            lines += ["## Источники", *[f"- {source['title']} — {source['url']}" for source in sources]]
+        text = "".join(char for char in "\n".join(lines) if ord(char) >= 32 or char in "\r\n\t")
+        try:
+            content = await to_thread.run_sync(
+                work_documents.render_document, kind, {"text": text}, limiter=export_limiter,
+            )
+        except (work_documents.DocumentError, ImportError):
+            return reply({"error": "Export is unavailable"}, 503)
+        if len(content) > work_documents.MAX_FILE_BYTES:
+            return reply({"error": "Generated file is too large"}, 413)
+        return Response(content, media_type=work_documents.MIME_TYPES[kind], headers={
+            **HEADERS,
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(f"Результат Ритма.{kind}", safe=""),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        })
 
     @mcp.custom_route(BASE + "/runs/{run_id}/images/{index:int}", methods=["GET"])
     async def image(request):

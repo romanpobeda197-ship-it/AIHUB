@@ -80,9 +80,10 @@ import sys
 live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
-    "rhythm.py": (None,),
+    "rhythm.py": (None, "232484aee90fc23e763d861c8ba2c2425fcf50863389c5c2de5122d110156fec"),
     "rhythm_providers.py": (
         None,
+        "fe9630e6321d962fe1038166d0ef652cc0f8b6defad74d3f53d71e6dc3143903",
         "e3ce46d36f50241141493b8fa890990e4326a0159d95e5f70555ea4f18b38cf3",
     ),
     "work_documents.py": (

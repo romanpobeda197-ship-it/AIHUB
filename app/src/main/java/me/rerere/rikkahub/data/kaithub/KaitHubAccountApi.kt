@@ -291,9 +291,19 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
         session: KaitHubSession,
         ref: WorkDocumentRef,
         expectedMime: String,
+    ): ByteArray = downloadWorkFile(
+        session, "chats/${ref.chatId}/documents/${ref.id}/file", expectedMime,
+    )
+
+    internal suspend fun downloadRhythmResult(session: KaitHubSession, runId: Uuid, format: String): ByteArray =
+        downloadWorkFile(session, "rhythm/runs/$runId/export/$format", workDocumentTypes.getValue(format))
+
+    private suspend fun downloadWorkFile(
+        session: KaitHubSession,
+        route: String,
+        expectedMime: String,
     ): ByteArray = withContext(Dispatchers.IO) {
         require(expectedMime in workDocumentTypes.values)
-        val route = "chats/${ref.chatId}/documents/${ref.id}/file"
         client.newCall(workRoute(session, route).build()).await().use { response ->
             if (!response.isSuccessful) throw KaitHubHttpException(response.code)
             if (response.header("Content-Type")?.substringBefore(';')?.trim() != expectedMime) {

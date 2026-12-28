@@ -183,4 +183,10 @@
   <string name="kaithub_chat_voice_loading">Loading voices…</string>
   <string name="kaithub_chat_voice_load">Load voices from ElevenLabs</string>
   <string name="kaithub_canvas_incomplete_html">The model returned incomplete HTML. Ask it to send the entire page.</string>
+  <string name="kaithub_rhythm_web">Web search</string>
+  <string name="kaithub_rhythm_calculate">Calculate</string>
+  <string name="kaithub_rhythm_calculation_failed">Could not calculate the expression.</string>
+  <string name="kaithub_rhythm_vk_text_only">The post will be saved as text. Image generation needs a server connection.</string>
+  <string name="kaithub_rhythm_export_filename">Rhythm result.%1$s</string>
+  <string name="kaithub_rhythm_export_failed">Could not save the Rhythm result.</string>
 </resources>

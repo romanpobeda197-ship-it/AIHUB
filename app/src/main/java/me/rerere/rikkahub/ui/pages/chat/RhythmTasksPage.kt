@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -60,6 +61,7 @@ import me.rerere.rikkahub.data.kaithub.RhythmBoard
 import me.rerere.rikkahub.data.kaithub.RhythmRun
 import me.rerere.rikkahub.data.kaithub.RhythmSpec
 import me.rerere.rikkahub.data.kaithub.rhythmChatId
+import me.rerere.rikkahub.data.kaithub.workDocumentTypes
 import me.rerere.rikkahub.service.subscribeToRhythmResults
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
@@ -283,10 +285,20 @@ private fun RhythmBoardContent(userId: String, padding: PaddingValues, initialIn
     }
 
     selected?.let { run ->
-        RhythmResultDialog(run, onClose = { selected = null }) { index ->
-            val session = sessions.sessionFor(userId) ?: throw IOException("Rhythm session ended")
-            api.rhythmImage(session, Uuid.parse(run.id), index)
-        }
+        RhythmResultDialog(
+            run = run,
+            onClose = { selected = null },
+            loadImage = { index ->
+                val session = sessions.sessionFor(userId) ?: throw IOException("Rhythm session ended")
+                api.rhythmImage(session, Uuid.parse(run.id), index)
+            },
+            loadExport = if (board?.capabilities?.get("result_files") == true) {
+                { format ->
+                    val session = sessions.sessionFor(userId) ?: throw IOException("Rhythm session ended")
+                    api.downloadRhythmResult(session, Uuid.parse(run.id), format)
+                }
+            } else null,
+        )
     }
 }
 
@@ -325,7 +337,13 @@ private fun RhythmPlanDialog(
                 OutlinedTextField(prompt, { prompt = it.take(2000) }, label = { Text(stringResource(R.string.kaithub_rhythm_instruction)) },
                                   modifier = Modifier.fillMaxWidth(), maxLines = 5)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("text" to R.string.kaithub_rhythm_text, "news" to R.string.kaithub_rhythm_news, "vk" to R.string.kaithub_rhythm_vk)
+                    listOf(
+                        "text" to R.string.kaithub_rhythm_text,
+                        "news" to R.string.kaithub_rhythm_news,
+                        "vk" to R.string.kaithub_rhythm_vk,
+                        "web" to R.string.kaithub_rhythm_web,
+                        "calculate" to R.string.kaithub_rhythm_calculate,
+                    ).filter { (value, _) -> value in capabilities || kind == value }
                         .forEach { (value, label) ->
                             FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(stringResource(label)) })
                         }
@@ -344,6 +362,9 @@ private fun RhythmPlanDialog(
                 }
                 if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
                 if (!available) Text(stringResource(R.string.kaithub_rhythm_provider), color = MaterialTheme.colorScheme.error)
+                if (kind == "vk" && capabilities["images"] == false) {
+                    Text(stringResource(R.string.kaithub_rhythm_vk_text_only))
+                }
                 if (existing && initial.enabled) {
                     TextButton(onClick = { onSave(initial.copy(enabled = false)) }, enabled = !busy) {
                         Text(stringResource(R.string.kaithub_rhythm_pause))
@@ -367,7 +388,12 @@ private fun RhythmPlanDialog(
 }
 
 @Composable
-private fun RhythmResultDialog(run: RhythmRun, onClose: () -> Unit, loadImage: suspend (Int) -> ByteArray) {
+private fun RhythmResultDialog(
+    run: RhythmRun,
+    onClose: () -> Unit,
+    loadImage: suspend (Int) -> ByteArray,
+    loadExport: (suspend (String) -> ByteArray)?,
+) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
@@ -378,7 +404,16 @@ private fun RhythmResultDialog(run: RhythmRun, onClose: () -> Unit, loadImage: s
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (run.status != "ready") Text(stringResource(rhythmStatus(run.status)), color = MaterialTheme.colorScheme.error)
-                if (run.result.isNotBlank()) Text(run.result)
+                if (run.result.isNotBlank()) {
+                    Text(run.result)
+                    if (loadExport != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (format in listOf("txt", "pdf", "docx")) {
+                                key(format) { RhythmExportButton(format, loadExport) }
+                            }
+                        }
+                    }
+                }
                 run.sources.forEach { source ->
                     TextButton(onClick = { context.openUrl(source.url) }) { Text(source.title) }
                 }
@@ -396,6 +431,58 @@ private fun RhythmResultDialog(run: RhythmRun, onClose: () -> Unit, loadImage: s
             }
         },
     )
+}
+
+@Composable
+private fun RhythmExportButton(format: String, loadExport: suspend (String) -> ByteArray) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fileName = stringResource(R.string.kaithub_rhythm_export_filename, format)
+    val label = format.uppercase(java.util.Locale.ROOT)
+    var pending by remember { mutableStateOf<ByteArray?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val error = stringResource(R.string.kaithub_rhythm_export_failed)
+    val save = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(workDocumentTypes.getValue(format)),
+    ) { uri ->
+        val data = pending
+        pending = null
+        if (uri == null || data == null) {
+            busy = false
+        } else {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                            ?: throw IOException("Could not save Rhythm export")
+                    }
+                } catch (_: IOException) {
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    TextButton(
+        enabled = !busy,
+        onClick = {
+            busy = true
+            scope.launch {
+                try {
+                    pending = loadExport(format)
+                    save.launch(fileName)
+                } catch (_: IOException) {
+                    pending = null
+                    busy = false
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+    ) {
+        Text(if (busy) "$label…" else label)
+    }
 }
 
 @Composable
@@ -453,5 +540,6 @@ private fun rhythmStatus(status: String) = when (status) {
     "images_failed", "images_unavailable" -> R.string.kaithub_rhythm_images_problem
     "search_unavailable", "model_unavailable" -> R.string.kaithub_rhythm_provider
     "interrupted" -> R.string.kaithub_rhythm_interrupted
+    "calculation_failed" -> R.string.kaithub_rhythm_calculation_failed
     else -> R.string.kaithub_rhythm_error
 }
