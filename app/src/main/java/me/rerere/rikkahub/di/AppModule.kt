@@ -135,6 +135,7 @@ internal fun appModule(forAccount: Boolean = false) = module {
             templateTransformer = get(),
             workspaceRepository = get(),
             filesManager = get(),
+            workFiles = getOrNull<KaitHubWorkFiles>(),
         )
     }
 

@@ -182,4 +182,5 @@
   <string name="kaithub_chat_voice_choose">Choose a voice</string>
   <string name="kaithub_chat_voice_loading">Loading voices…</string>
   <string name="kaithub_chat_voice_load">Load voices from ElevenLabs</string>
+  <string name="kaithub_canvas_incomplete_html">The model returned incomplete HTML. Ask it to send the entire page.</string>
 </resources>
