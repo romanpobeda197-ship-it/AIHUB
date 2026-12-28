@@ -35,6 +35,7 @@ data class ConversationConfig(
     val manualSharedModel: Boolean = false,
     val allowSharedModelFallback: Boolean = false,
     val canvasMode: Boolean = false,
+    val moxySearchDisabled: Boolean = false,
 )
 
 internal enum class KaitHubChatMode {
@@ -99,6 +100,7 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
             config = updated.toConversationConfig().copy(
                 workMode = config.workMode,
                 canvasMode = config.canvasMode,
+                moxySearchDisabled = config.moxySearchDisabled,
                 manualSharedModel = config.manualSharedModel,
                 allowSharedModelFallback = config.allowSharedModelFallback,
                 builtInSearch = if (updated.chatModelId == config.chatModelId) {
@@ -133,7 +135,10 @@ fun Settings.getStoredAssistantOf(conversation: Conversation): Assistant =
 
 /** 会话所属的助手（会话视角）。 */
 fun Settings.getAssistantOf(conversation: Conversation): Assistant {
-    val assistant = getStoredAssistantOf(conversation).withConversation(conversation)
+    val stored = getStoredAssistantOf(conversation).withConversation(conversation)
+    val assistant = if (conversation.id == rhythmChatId) {
+        stored.copy(enableWebSearch = conversation.config?.moxySearchDisabled != true)
+    } else stored
     if (conversation.config == null) return assistant
     // 助手自身的失效引用在读取设置时已清理，会话上固定的这份在这里滤掉
     return assistant.copy(

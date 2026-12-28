@@ -19,6 +19,7 @@ import me.rerere.rikkahub.di.viewModelModule
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.service.MediaCreationService
+import me.rerere.rikkahub.service.subscribeToRhythmResults
 import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceTerminalSessionManager
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
@@ -46,6 +47,11 @@ internal class AccountChatGraph(
                 single { api }
                 if (session != null) {
                     single { KaitHubCoreMemory(api, session) }
+                    single {
+                        KaitHubMoxyTaskInfo(api, session) {
+                            subscribeToRhythmResults(context.applicationContext)
+                        }
+                    }
                     single { KaitHubSharedChat(api, session, context.applicationContext) }
                     single { KaitHubWorkFiles(api, session) }
                 }

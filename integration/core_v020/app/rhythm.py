@@ -140,6 +140,16 @@ def get_tasks(db, user_id):
     """, (user_id,))]
 
 
+def delegated_task(db, user_id, task_id):
+    row = db.execute("""
+        SELECT id,title,kind,minute,zone,enabled,next_at,schedule
+        FROM rhythm_tasks WHERE user_id=? AND id=?
+    """, (user_id, task_id)).fetchone()
+    if row is None:
+        return None
+    return {"status": "accepted", **dict(row), "enabled": bool(row["enabled"])}
+
+
 def get_events(db, user_id, after=None):
     if after is None:
         rows = db.execute("""
@@ -318,15 +328,18 @@ def install_routes(mcp, connect, get_token):
                 return reply({"error": "Rhythm subscription required"}, 403)
         return reply({"enabled": True})
 
+    async def read_instruction(request):
+        data = await body(request)
+        instruction, zone = data.get("instruction"), data.get("zone")
+        if (not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 2000
+                or not isinstance(zone, str) or not 1 <= len(zone) <= 64):
+            raise ValueError()
+        return instruction, ZoneInfo(zone).key
+
     @mcp.custom_route(BASE + "/plan", methods=["POST"])
     async def plan(request):
         try:
-            data = await body(request)
-            instruction, zone = data.get("instruction"), data.get("zone")
-            if (not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 2000
-                    or not isinstance(zone, str) or not 1 <= len(zone) <= 64):
-                raise ValueError()
-            timezone_id = ZoneInfo(zone).key
+            instruction, timezone_id = await read_instruction(request)
         except (ValueError, ZoneInfoNotFoundError):
             return reply({"error": "Invalid Rhythm request"}, 400)
         with open_db(connect) as db:
@@ -340,6 +353,56 @@ def install_routes(mcp, connect, get_token):
         except (ValueError, rhythm_providers.TaskError):
             return reply({"error": "Rhythm could not propose a plan"}, 502)
         return reply(proposal)
+
+    @mcp.custom_route(BASE + "/delegate/{request_id}", methods=["POST"])
+    async def delegate(request):
+        try:
+            instruction, timezone_id = await read_instruction(request)
+            request_id = uuid_text(request.path_params["request_id"])
+        except (ValueError, ZoneInfoNotFoundError):
+            return reply({"error": "Invalid Moxy request"}, 400)
+        with open_db(connect) as db:
+            try:
+                uid = account(db)
+            except PermissionError:
+                return reply({"error": "Rhythm subscription required"}, 403)
+            task_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"kaithub:moxy:{uid}:{request_id}"))
+            existing = delegated_task(db, uid, task_id)
+        if existing is not None:
+            return reply(existing)
+
+        try:
+            proposal = await rhythm_providers.propose(connect, instruction, timezone_id, autonomous=True)
+            status = proposal.get("status")
+            if status in ("not_requested", "needs_details", "unsupported"):
+                return reply({"status": status})
+            title, kind, prompt, minute, zone, enabled, schedule = validate_task(proposal)
+        except (ValueError, ZoneInfoNotFoundError, rhythm_providers.TaskError):
+            return reply({"status": "planning_failed"})
+
+        with open_db(connect) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                if account(db) != uid:
+                    raise PermissionError()
+            except PermissionError:
+                return reply({"error": "Rhythm subscription required"}, 403)
+            existing = delegated_task(db, uid, task_id)
+            if existing is not None:
+                return reply(existing)
+            available = rhythm_providers.capabilities()
+            missing = "images" if kind == "vk" and proposal.get("requires_images") is True else kind
+            if not available.get(kind, False):
+                missing = kind
+            if not available.get(missing, False):
+                return reply({"status": "provider_unavailable", "capability": missing})
+            now = int(time.time())
+            when = now if schedule == "now" else next_run(now, minute, ZoneInfo(zone))
+            db.execute("""
+                INSERT INTO rhythm_tasks(id,user_id,title,kind,prompt,minute,zone,enabled,next_at,schedule)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+            """, (task_id, uid, title, kind, prompt, minute, zone, enabled, when, schedule))
+            return reply(delegated_task(db, uid, task_id))
 
     @mcp.custom_route(BASE + "/tasks/{task_id}", methods=["PUT"])
     async def save(request):

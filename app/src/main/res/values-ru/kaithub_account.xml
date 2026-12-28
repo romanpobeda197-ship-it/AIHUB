@@ -213,4 +213,7 @@
   <string name="kaithub_chat_action_finished">Завершено · %1$s</string>
   <string name="kaithub_chat_action_failed">Ошибка · %1$s</string>
   <string name="kaithub_chat_provider_timed_out">Провайдер модели не ответил вовремя.</string>
+  <string name="kaithub_moxy_check_capabilities">Проверяю доступные задачи Moxy…</string>
+  <string name="kaithub_moxy_delegate_task">Составляю план и передаю задачу на Core…</string>
+  <string name="kaithub_moxy_check_results">Проверяю задачи и результаты…</string>
 </resources>

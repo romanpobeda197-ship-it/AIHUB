@@ -85,6 +85,7 @@ known = {
         "232484aee90fc23e763d861c8ba2c2425fcf50863389c5c2de5122d110156fec",
         "1e30e94969be2ab63921eed30f948c5512b23870c36fe2158888be723deef3ff",
         "090113744f59813d02d5e63df58a42ca55bda9727aa975babb4462eb12a411c2",
+        "8a4d59ddad04fb36866de1b8642c37a73f842607d50e7e113e33b200ec30d18f",
     ),
     "rhythm_providers.py": (
         None,
@@ -92,6 +93,7 @@ known = {
         "e3ce46d36f50241141493b8fa890990e4326a0159d95e5f70555ea4f18b38cf3",
         "0ce510248d8375a3fa1864fea785ef251e8008e69fdc1bcc239c5429adbaa0f3",
         "22e13c076514c63f95f90156526a52a259e31b441a75afc42691ba0fec00332f",
+        "b42b0415fb0a57d17d0b543fe49ec723985866ac64e3e4a2eb19e77966e22657",
     ),
     "work_documents.py": (
         None,

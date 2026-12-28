@@ -172,6 +172,50 @@ class RhythmScheduleTest(unittest.TestCase):
         planner.assert_awaited_once()
         self.assertEqual(self.client.get("/api/v1/rhythm").json()["tasks"], [])
 
+    def test_chat_delegation_saves_and_reuses_an_account_scoped_task(self):
+        path = f"/api/v1/rhythm/delegate/{uuid.uuid4()}"
+        request = {"instruction": "Каждый день в 9 по МСК присылай новости ИИ", "zone": "Europe/Paris"}
+        proposal = {"title": "Новости ИИ", "kind": "news", "prompt": "Обзор новостей ИИ", "minute": 540,
+                    "zone": "Europe/Moscow", "enabled": True, "schedule": "daily"}
+        with patch.object(rhythm_providers, "propose", new_callable=AsyncMock, return_value=proposal) as planner:
+            self.assertEqual(self.client.post(path, json=request).status_code, 403)
+            self.grant(self.uid)
+            first = self.client.post(path, json=request).json()
+            self.assertEqual(first["status"], "accepted")
+            self.assertEqual(self.client.post(path, json=request).json(), first)
+            planner.assert_awaited_once_with(self.connect, request["instruction"], "Europe/Paris", autonomous=True)
+            self.assertEqual(datetime.fromtimestamp(first["next_at"], ZoneInfo(first["zone"])).hour, 9)
+
+            self.grant(self.other)
+            self.assertEqual(self.client.get("/api/v1/rhythm").json()["tasks"], [])
+            second = self.client.post(path, json=request).json()
+            self.assertNotEqual(second["id"], first["id"])
+            self.assertEqual(self.client.get("/api/v1/rhythm").json()["tasks"][0]["id"], second["id"])
+
+    def test_chat_delegation_starts_now_and_does_not_queue_unsupported_work(self):
+        self.grant(self.uid)
+        request = {"instruction": "Подготовь пост с картинками", "zone": "Europe/Moscow"}
+        path = f"/api/v1/rhythm/delegate/{uuid.uuid4()}"
+        with patch.object(rhythm_providers, "propose", new_callable=AsyncMock) as planner:
+            for status in ("unsupported", "not_requested", "needs_details"):
+                planner.return_value = {"status": status}
+                self.assertEqual(self.client.post(path, json=request).json(), {"status": status})
+            planner.return_value = {"title": "Пост", "kind": "vk", "prompt": "Пост с иллюстрациями", "minute": 0,
+                                    "zone": "Europe/Moscow", "enabled": True, "schedule": "now", "requires_images": True}
+            self.assertEqual(self.client.post(path, json=request).json(),
+                             {"status": "provider_unavailable", "capability": "images"})
+            self.assertEqual(self.client.get("/api/v1/rhythm").json()["tasks"], [])
+
+            planner.return_value = {**planner.return_value, "requires_images": False}
+            accepted = self.client.post(path, json={**request, "instruction": "Подготовь текст поста"}).json()
+            with rhythm.open_db(self.connect) as db, db:
+                task = rhythm.claim(db, int(time.time()))
+                self.assertEqual(task["id"], accepted["id"])
+            with rhythm.open_db(self.connect) as db, db:
+                rhythm.complete(db, task, "ready", "Готовый пост")
+            self.assertEqual(self.client.get("/api/v1/rhythm").json()["runs"][0]["result"], "Готовый пост")
+            self.assertFalse(self.client.post(path, json=request).json()["enabled"])
+
 
 class RhythmGenerationTest(unittest.IsolatedAsyncioTestCase):
     async def test_vk_uses_new_text_and_four_distinct_image_jobs(self):

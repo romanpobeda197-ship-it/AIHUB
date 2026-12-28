@@ -2,10 +2,12 @@ package me.rerere.rikkahub.data.ai.tools
 
 import android.util.Log
 import kotlinx.serialization.json.jsonObject
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
+import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.mcp.githubWriteTools
@@ -14,8 +16,10 @@ import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
+import me.rerere.rikkahub.data.kaithub.KaitHubMoxyTaskInfo
 import me.rerere.rikkahub.data.kaithub.KaitHubWorkFiles
 import me.rerere.rikkahub.data.kaithub.createKaitHubImageTool
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.saveKaitHubChatImage
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -53,6 +57,7 @@ class ChatToolFactory(
     private val providerManager: ProviderManager,
     private val filesManager: FilesManager,
     private val coreMemory: KaitHubCoreMemory? = null,
+    private val moxyTaskInfo: KaitHubMoxyTaskInfo? = null,
     private val workFiles: KaitHubWorkFiles? = null,
 ) {
     suspend fun createTools(
@@ -62,6 +67,7 @@ class ChatToolFactory(
         conversationId: Uuid,
         workspaceCwd: String? = null,
         workMode: Boolean = false,
+        latestUserMessage: UIMessage? = null,
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
@@ -70,6 +76,15 @@ class ChatToolFactory(
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
             }
             coreMemory?.tools()?.let { addAll(it) }
+            if (conversationId == rhythmChatId && moxyTaskInfo != null) {
+                add(moxyTaskInfo.tool())
+                add(moxyTaskInfo.boardTool())
+                latestUserMessage?.takeIf { it.role == MessageRole.USER && !it.isSynthetic }?.let { message ->
+                    val instruction = message.parts.filterIsInstance<UIMessagePart.Text>()
+                        .joinToString("\n") { it.text }.trim()
+                    if (instruction.isNotEmpty()) add(moxyTaskInfo.delegateTool(message.id, instruction))
+                }
+            }
             if (workMode && settings.workDocumentsAvailable) {
                 workFiles?.tools(
                     conversationId, settings.workCanvasAvailable, settings.workVersionsAvailable,

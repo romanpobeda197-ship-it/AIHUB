@@ -69,6 +69,15 @@ board shows the reported stage of the active run when Core supplies it.
 **Run again** in an eligible result opens a one-time run for review with the
 task's current settings and keeps the original schedule. Pause applies to
 future launches. The already-running job continues on Core.
+
+In the Moxy chat, a tool-capable model can use the account's connected chat tools
+for immediate work. For a background or scheduled request, it can send the user's
+message to Core directly. Core uses its model to plan the task, verifies access and
+provider availability before saving, and accepts at most one task per chat
+message per account. Moxy can fetch actual task status and recent results from
+Core in chat. Mail, publishing and chat-only connections are outside the Core
+worker's tool set.
+
 Android uses a
 periodic WorkManager sync for result notifications, so delivery can lag behind
 the actual run, especially while the phone is offline or idle.

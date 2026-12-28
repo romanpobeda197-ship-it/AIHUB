@@ -22,6 +22,9 @@ internal fun UIMessage.runningWorkAction(): Int? {
 @StringRes
 internal fun workActivityLabel(toolName: String): Int =
     when (toolName) {
+        MOXY_TASK_INFO_TOOL -> R.string.kaithub_moxy_check_capabilities
+        MOXY_DELEGATE_TASK_TOOL -> R.string.kaithub_moxy_delegate_task
+        MOXY_TASK_BOARD_TOOL -> R.string.kaithub_moxy_check_results
         "read_work_document" -> R.string.kaithub_work_activity_read_source
         "open_work_document_version" -> R.string.kaithub_work_activity_open_version
         "create_work_canvas" -> R.string.kaithub_work_activity_save_canvas

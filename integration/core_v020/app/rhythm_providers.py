@@ -333,7 +333,7 @@ def model_json(answer):
     return data
 
 
-async def propose(connect, instruction, zone):
+async def propose(connect, instruction, zone, *, autonomous=False):
     system = (
         "Ты Moxy, помощник KaitHUB по планированию задач. Преврати просьбу пользователя в план. "
         "Верни только JSON с полями title (до 100 символов), prompt (инструкция до 2000), "
@@ -347,8 +347,22 @@ async def propose(connect, instruction, zone):
         "предложи now. Сохрани тему, язык и ограничения пользователя. Планируй только создание "
         "результата и поиск. Moxy не умеет публиковать материалы в социальных сетях."
     )
+    if autonomous:
+        system += (
+            " Этот план сразу попадёт в расписание. Создавай его только для поручения пользователя "
+            "в текущем сообщении. Для вопроса, цитаты или обсуждения без поручения верни "
+            '{"status":"not_requested"}. Для существенной неоднозначности верни '
+            '{"status":"needs_details"}. Если требуются отправка, публикация, доступ к аккаунтам, '
+            'медиа кроме иллюстраций для черновика ВК, действия в сторонних сервисах, '
+            'конкретная календарная дата или частота кроме ежедневной, верни {"status":"unsupported"}. '
+            "once означает ближайшее наступление указанного времени. "
+            "Если пользователь явно указал часовой пояс, добавь поле zone с его IANA ID "
+            "(МСК = Europe/Moscow). Иначе используй заданный приложением пояс. "
+            "kind=news используй для сводок по ИИ, kind=web для других тем с требованием свежих данных. "
+            "Если для черновика ВК явно запрошены картинки, добавь requires_images=true."
+        )
     plan = model_json(await text_result(connect, system, instruction))
-    return {**plan, "zone": zone, "enabled": True}
+    return {**plan, "zone": plan.get("zone", zone) if autonomous else zone, "enabled": True}
 
 
 async def generate_image(prompt, key):

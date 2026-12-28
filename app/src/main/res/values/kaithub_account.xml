@@ -213,4 +213,7 @@
   <string name="kaithub_chat_action_finished">Finished · %1$s</string>
   <string name="kaithub_chat_action_failed">Failed · %1$s</string>
   <string name="kaithub_chat_provider_timed_out">The model provider timed out.</string>
+  <string name="kaithub_moxy_check_capabilities">Checking available Moxy tasks…</string>
+  <string name="kaithub_moxy_delegate_task">Preparing the task and handing it to Core…</string>
+  <string name="kaithub_moxy_check_results">Checking tasks and results…</string>
 </resources>

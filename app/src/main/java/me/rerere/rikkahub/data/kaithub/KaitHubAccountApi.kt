@@ -335,6 +335,18 @@ class KaitHubAccountApi internal constructor(private val client: OkHttpClient) :
             requester = rhythmPlanner,
         )
 
+    internal suspend fun delegateMoxyTask(
+        session: KaitHubSession,
+        requestId: Uuid,
+        instruction: String,
+        zone: String,
+    ): JsonObject = rhythmJson(
+        workRoute(session, "rhythm/delegate/$requestId").post(
+            json.encodeToString(RhythmInstruction(instruction, zone)).toRequestBody(jsonMime),
+        ),
+        requester = rhythmPlanner,
+    )
+
     internal suspend fun saveRhythm(session: KaitHubSession, id: Uuid, spec: RhythmSpec) {
         rhythmJson<JsonObject>(
             workRoute(session, "rhythm/tasks/$id").put(json.encodeToString(spec).toRequestBody(jsonMime)),

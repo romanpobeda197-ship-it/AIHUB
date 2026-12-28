@@ -61,6 +61,7 @@ import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.KaitHubChatMode
 import me.rerere.rikkahub.data.model.withKaitHubMode
@@ -1226,14 +1227,19 @@ class ChatService(
     ) {
         withLoadedSession(conversationId) { session ->
             val conversation = session.state.value
-            if (conversation.config != null) {
+            val isMoxy = conversationId == rhythmChatId
+            if (conversation.config != null || isMoxy) {
+                val moxySettings = if (isMoxy) settingsStore.awaitLoaded() else null
                 session.updateMetadata(
-                    transform = {
-                        it.copy(
-                            config = it.config?.let { config ->
+                    transform = { current ->
+                        val bound = if (moxySettings != null) current.bindConfig(moxySettings) else current
+                        bound.copy(
+                            config = bound.config?.let { config ->
                                 config.copy(
                                     enableWebSearch = enableWebSearch ?: config.enableWebSearch,
                                     builtInSearch = builtInSearch ?: config.builtInSearch,
+                                    moxySearchDisabled = if (isMoxy && enableWebSearch != null) !enableWebSearch
+                                        else config.moxySearchDisabled,
                                 )
                             }
                         )

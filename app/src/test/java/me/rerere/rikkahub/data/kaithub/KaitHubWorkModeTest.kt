@@ -15,6 +15,7 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.KaitHubChatMode
+import me.rerere.rikkahub.data.model.getAssistantOf
 import me.rerere.rikkahub.data.model.kaitHubMode
 import me.rerere.rikkahub.data.model.withKaitHubMode
 import me.rerere.rikkahub.data.model.withAssistantUpdate
@@ -26,6 +27,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KaitHubWorkModeTest {
+    @Test
+    fun moxyDefaultsToSearchAndPreservesAnExplicitOptOut() {
+        val settings = Settings()
+        val assistant = settings.getCurrentAssistant()
+        val chat = Conversation(
+            assistantId = assistant.id,
+            messageNodes = emptyList(),
+            config = Json.decodeFromString(ConversationConfig.serializer(), """{"enableWebSearch":false}"""),
+        )
+        val moxy = chat.copy(id = rhythmChatId)
+        assertFalse(settings.getAssistantOf(chat).enableWebSearch)
+        assertTrue(settings.getAssistantOf(moxy).enableWebSearch)
+        val disabled = moxy.copy(config = checkNotNull(moxy.config).copy(moxySearchDisabled = true))
+            .withAssistantUpdate(assistant.copy(enableWebSearch = true), settings)
+        val persisted = Json.decodeFromString(
+            ConversationConfig.serializer(),
+            Json.encodeToString(ConversationConfig.serializer(), checkNotNull(disabled.config)),
+        )
+        assertFalse(settings.getAssistantOf(disabled.copy(config = persisted)).enableWebSearch)
+    }
+
     @Test
     fun `Canvas persists per conversation and survives assistant edits`() {
         val settings = Settings()

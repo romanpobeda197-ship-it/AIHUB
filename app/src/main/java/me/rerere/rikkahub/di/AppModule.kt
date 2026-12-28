@@ -10,6 +10,7 @@ import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.kaithub.KaitHubCoreMemory
+import me.rerere.rikkahub.data.kaithub.KaitHubMoxyTaskInfo
 import me.rerere.rikkahub.data.kaithub.KaitHubWorkFiles
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.service.BackgroundShellManager
@@ -113,6 +114,7 @@ internal fun appModule(forAccount: Boolean = false) = module {
             providerManager = get(),
             filesManager = get(),
             coreMemory = getOrNull<KaitHubCoreMemory>(),
+            moxyTaskInfo = getOrNull<KaitHubMoxyTaskInfo>(),
             workFiles = getOrNull<KaitHubWorkFiles>(),
         )
     }
