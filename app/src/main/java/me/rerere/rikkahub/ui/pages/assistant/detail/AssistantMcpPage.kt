@@ -69,7 +69,7 @@ fun AssistantMcpPage(id: String) {
                     icon = HugeIcons.McpServer,
                 )
             }
-            return@Scaffold
+            return@KaitHubScaffold
         }
 
         val layoutDirection = LocalLayoutDirection.current

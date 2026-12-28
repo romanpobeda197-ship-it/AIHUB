@@ -83,7 +83,7 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 )
             }
-            return@Scaffold
+            return@KaitHubScaffold
         }
 
         LazyColumn(
