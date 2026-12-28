@@ -10,7 +10,11 @@ pluginManagement {
             }
         }
         google()
-        mavenCentral()
+        mavenCentral {
+            if (System.getenv("KAITHUB_CI_USE_CENTRAL_MIRROR") == "1") {
+                url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            }
+        }
         gradlePluginPortal()
     }
 }
@@ -18,7 +22,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories {
         google()
-        mavenCentral()
+        mavenCentral {
+            if (System.getenv("KAITHUB_CI_USE_CENTRAL_MIRROR") == "1") {
+                url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            }
+        }
         gradlePluginPortal()
     }
     versionCatalogs {
