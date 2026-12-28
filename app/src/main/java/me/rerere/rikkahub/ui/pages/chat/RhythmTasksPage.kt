@@ -59,6 +59,7 @@ import me.rerere.rikkahub.data.kaithub.KaitHubSessionRepository
 import me.rerere.rikkahub.data.kaithub.RhythmBoard
 import me.rerere.rikkahub.data.kaithub.RhythmRun
 import me.rerere.rikkahub.data.kaithub.RhythmSpec
+import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.service.subscribeToRhythmResults
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
