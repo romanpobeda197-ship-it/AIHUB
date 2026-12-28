@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.setting
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +44,7 @@ import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.Sun01
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.chatProviders
@@ -56,6 +57,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
@@ -110,7 +112,7 @@ internal fun SettingPage(vm: SettingVM = koinViewModel()) {
     val showAccount = search.isEmpty() || profileName.contains(search, ignoreCase = true) ||
         accountLabel.contains(search, ignoreCase = true)
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             KaitHubTopBar(
                 title = { Text(stringResource(R.string.settings)) },
@@ -136,17 +138,20 @@ internal fun SettingPage(vm: SettingVM = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item("search") {
+                val shape = RoundedCornerShape(16.dp)
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainer, shape)
+                        .kaitHubPanel(shape),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = shape,
                     placeholder = { Text(stringResource(R.string.kaithub_settings_search)) },
                     leadingIcon = { Icon(HugeIcons.Search01, null, tint = MaterialTheme.colorScheme.primary) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
                     ),
                 )

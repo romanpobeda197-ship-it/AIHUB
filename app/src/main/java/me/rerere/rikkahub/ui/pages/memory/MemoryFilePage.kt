@@ -24,7 +24,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,6 +52,7 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.memoryTitleOf
 import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
@@ -137,7 +137,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
     // 编辑已有文件时，返回是放弃修改回到详情，而不是离开页面
     BackHandler(enabled = editing && !isNew) { editing = false }
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             KaitHubTopBar(
                 title = {

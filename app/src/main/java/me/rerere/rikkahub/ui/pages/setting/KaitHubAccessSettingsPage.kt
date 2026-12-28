@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,6 +20,7 @@ import me.rerere.hugeicons.stroke.Key01
 import me.rerere.hugeicons.stroke.SmartPhone01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
@@ -36,7 +36,7 @@ internal fun KaitHubAccessSettingsPage(security: Boolean) {
     val localNetwork = if (security) null else rememberLocalNetworkPermissionState()
     val title = if (security) R.string.kaithub_settings_security else R.string.kaithub_settings_network_permissions
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = { KaitHubTopBar(title = { Text(stringResource(title)) }) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->

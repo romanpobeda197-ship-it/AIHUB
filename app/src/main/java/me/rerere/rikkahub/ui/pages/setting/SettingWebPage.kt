@@ -23,7 +23,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -54,6 +53,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.service.WebServerService
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.permission.PermissionLocalNetwork
@@ -127,7 +127,7 @@ fun SettingWebPage() {
         toaster.show(copiedText)
     }
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             KaitHubTopBar(
                 title = { Text(stringResource(R.string.setting_page_web_server)) },

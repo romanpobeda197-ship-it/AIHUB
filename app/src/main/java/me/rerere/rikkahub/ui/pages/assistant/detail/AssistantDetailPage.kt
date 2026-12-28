@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,6 +52,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
@@ -81,7 +81,7 @@ fun AssistantDetailPage(id: String) {
     val showTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     val name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             KaitHubTopBar(
                 title = {

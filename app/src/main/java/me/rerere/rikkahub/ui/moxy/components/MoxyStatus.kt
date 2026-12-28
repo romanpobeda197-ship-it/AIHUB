@@ -2,7 +2,6 @@ package me.rerere.rikkahub.ui.moxy.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.moxy.animation.moxyMotionEnabled
 import me.rerere.rikkahub.ui.moxy.animation.rememberMoxyPhase
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
@@ -43,12 +43,12 @@ import kotlin.math.sin
 internal fun MoxyStatusCard(state: MoxyVisualState, detail: String? = null, animated: Boolean = true) {
     val palette = MaterialTheme.colorScheme
     val accent = state.colors().first()
-    val container = palette.surfaceContainerLow
-    Surface(shape = RoundedCornerShape(24.dp), color = container) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(shape = shape, color = palette.surfaceContainerLow) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.13f), container)))
+                .kaitHubPanel(shape, accent, strength = 0.92f)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -81,9 +81,11 @@ internal fun MoxyStatusCard(state: MoxyVisualState, detail: String? = null, anim
 internal fun MoxyWelcomeCard() {
     val motion = moxyMotionEnabled()
     val phase = rememberMoxyPhase(MoxyVisualState.IDLE, motion)
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().kaitHubPanel(shape, MoxyVisualState.IDLE.colors().first(), strength = 0.88f)
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(

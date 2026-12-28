@@ -1,7 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import me.rerere.rikkahub.data.datastore.DisplaySetting
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 
 // 顶部栏按钮的浮动胶囊容器，背景效果与底部输入框保持一致；
 // 背景单独一层，按 [showBackground] 淡入淡出，按钮本身始终显示
@@ -48,10 +49,10 @@ fun ChatTopBarCapsule(
                         shape = CircleShape,
                     ),
                 shape = CircleShape,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 color = if (displaySetting.enableBlurEffect) Color.Transparent else containerColor,
-                content = {},
-            )
+            ) {
+                Box(Modifier.fillMaxSize().kaitHubPanel(CircleShape, strength = 0.7f))
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,

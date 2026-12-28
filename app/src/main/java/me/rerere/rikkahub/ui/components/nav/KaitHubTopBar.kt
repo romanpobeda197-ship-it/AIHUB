@@ -14,6 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 @Composable
@@ -26,6 +31,7 @@ internal fun KaitHubTopBar(
     colors: TopAppBarColors = CustomColors.topBarColors,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     TopAppBar(
         title = {
             Column {
@@ -37,7 +43,18 @@ internal fun KaitHubTopBar(
                 }
             }
         },
-        modifier = modifier,
+        modifier = modifier.drawWithCache {
+            val edge = Brush.horizontalGradient(listOf(
+                Color.White.copy(alpha = 0.32f),
+                accent.copy(alpha = 0.25f),
+                accent.copy(alpha = 0f),
+            ))
+            val lineHeight = 1.dp.toPx()
+            onDrawWithContent {
+                drawContent()
+                drawRect(edge, topLeft = Offset(0f, size.height - lineHeight), size = Size(size.width, lineHeight))
+            }
+        },
         navigationIcon = {
             Box(Modifier.padding(end = 4.dp)) { navigationIcon() }
         },

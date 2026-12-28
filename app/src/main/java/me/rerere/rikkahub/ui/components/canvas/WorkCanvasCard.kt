@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 
 internal val LocalWorkCanvasOpener = compositionLocalOf<((UIMessagePart.Document) -> Unit)?> { null }
 
@@ -29,14 +30,15 @@ internal fun WorkCanvasCard(document: UIMessagePart.Document) {
     val openCanvas = LocalWorkCanvasOpener.current
     var showPreview by remember(document.url) { mutableStateOf(false) }
     val signedIn = LocalKaitHubProfile.current != null
+    val shape = MaterialTheme.shapes.large
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.kaitHubPanel(shape).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(document.fileName.removeSuffix(".html"), style = MaterialTheme.typography.titleMedium)

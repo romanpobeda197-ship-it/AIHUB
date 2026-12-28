@@ -21,7 +21,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
@@ -45,6 +44,8 @@ import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.ImageToVideo
 import me.rerere.hugeicons.stroke.PencilEdit01
+import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.model.MediaCreationSession
@@ -53,6 +54,7 @@ import me.rerere.rikkahub.ui.components.ui.ItemAction
 import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.heroContainer
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import me.rerere.rikkahub.utils.toMessageTimeString
@@ -80,7 +82,7 @@ fun MediaCreationSessionsPage(vm: MediaCreationSessionsVM = koinViewModel()) {
         navController.navigate(Screen.MediaCreation(id.toString())) { launchSingleTop = true }
     }
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.media_creation_title)) },
@@ -230,8 +232,10 @@ private fun SessionItem(
         onClick = onOpen,
         shapes = ListItemDefaults.shapes(shape = SessionItemShape),
         // 点开时展开成创作页
-        modifier = modifier.heroContainer(mediaCreationHeroKey(session.id.toString()), SessionItemShape),
-        colors = CustomColors.listItemColors,
+        modifier = modifier.heroContainer(mediaCreationHeroKey(session.id.toString()), SessionItemShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer, SessionItemShape)
+            .kaitHubPanel(SessionItemShape),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             val shape = sessionShapes[session.id.hashCode().mod(sessionShapes.size)].toShape()
             val cover = session.cover

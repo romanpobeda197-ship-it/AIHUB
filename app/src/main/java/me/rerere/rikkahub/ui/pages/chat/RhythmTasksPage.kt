@@ -25,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +69,7 @@ import me.rerere.rikkahub.data.kaithub.RhythmSpec
 import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.workDocumentTypes
 import me.rerere.rikkahub.service.subscribeToRhythmResults
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.ui.components.nav.KaitHubTopBar
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.permission.NotificationPermissionCard
@@ -109,7 +109,7 @@ internal fun RhythmHome() {
     when (allowed) {
         true -> ChatPage(id = rhythmChatId, text = null, files = emptyList(), tab = KaitHubTab.RHYTHM)
         false -> RhythmTasksPage()
-        null -> Scaffold(
+        null -> KaitHubScaffold(
             topBar = { KaitHubTopBar(title = { Text(stringResource(R.string.kaithub_nav_rhythm)) }) },
         ) { padding ->
             Column(Modifier.fillMaxWidth().padding(padding).padding(14.dp)) {
@@ -123,7 +123,7 @@ internal fun RhythmHome() {
 internal fun RhythmTasksPage(initialInstruction: String = "") {
     val account = LocalKaitHubProfile.current
     val nav = LocalNavController.current
-    Scaffold(
+    KaitHubScaffold(
         topBar = { KaitHubTopBar(title = { Text(stringResource(R.string.kaithub_rhythm_tasks)) }) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->

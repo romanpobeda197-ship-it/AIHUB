@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.mirrorForRtl
 
@@ -229,7 +231,7 @@ private fun CardGroupFormItem(
 ) {
     Surface(
         modifier = item.modifier.fillMaxWidth(),
-        color = CustomColors.listItemColors.containerColor,
+        color = Color.Transparent,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -297,7 +299,7 @@ private fun CardGroupListItem(
         supportingContent = item.supportingContent,
         leadingContent = item.leadingContent,
         trailingContent = item.trailingContent ?: chevron.takeIf { item.onClick != null },
-        colors = item.colors ?: CustomColors.listItemColors,
+        colors = item.colors ?: ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 
@@ -320,10 +322,12 @@ fun CardGroup(
                 }
             }
         }
+        val shape = RoundedCornerShape(CardGroupCorner)
         Column(
             modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(CardGroupCorner))
-                .background(CustomColors.listItemColors.containerColor),
+                .clip(shape)
+                .background(CustomColors.listItemColors.containerColor)
+                .kaitHubPanel(shape),
         ) {
             scope.items.fastForEachIndexed { index, item ->
                 if (index > 0) {

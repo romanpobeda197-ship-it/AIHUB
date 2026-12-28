@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +51,7 @@ import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.WebDesign01
+import me.rerere.rikkahub.ui.components.nav.KaitHubScaffold
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
@@ -60,6 +60,7 @@ import me.rerere.rikkahub.ui.components.ai.BackgroundTasksSheet
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.utils.base64Encode
@@ -89,7 +90,7 @@ internal fun KaitHubStudioPage() {
     val sections = StudioSection.entries.map { it to stringResource(it.label) }
         .filter { (_, title) -> title.contains(query.trim(), ignoreCase = true) }
 
-    Scaffold(
+    KaitHubScaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.kaithub_nav_studio)) },
@@ -129,6 +130,7 @@ internal fun KaitHubStudioPage() {
                 }
             }
             items(sections, key = { (section, _) -> section.name }) { (section, title) ->
+                val shape = RoundedCornerShape(22.dp)
                 Surface(
                     onClick = {
                         when (section) {
@@ -152,11 +154,14 @@ internal fun KaitHubStudioPage() {
                             StudioSection.HISTORY -> navigator.navigate(Screen.History)
                         }
                     },
-                    shape = RoundedCornerShape(22.dp),
+                    shape = shape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(
-                        modifier = Modifier.heightIn(min = 92.dp).padding(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                            .kaitHubPanel(shape, accent = section.accent, strength = 0.88f)
+                            .heightIn(min = 92.dp)
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val accent = if (dark) section.accent else lerp(section.accent, Color.Black, 0.53f)

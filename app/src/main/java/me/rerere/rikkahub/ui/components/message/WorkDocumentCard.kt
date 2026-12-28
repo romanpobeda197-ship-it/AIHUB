@@ -58,6 +58,8 @@ import me.rerere.rikkahub.data.kaithub.workDocumentRef
 import me.rerere.rikkahub.ui.components.canvas.WorkCanvasCard
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.modifier.kaitHubBackdrop
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import org.koin.compose.koinInject
 import java.io.File
 
@@ -102,12 +104,13 @@ internal fun WorkDocumentCard(document: UIMessagePart.Document) {
         }
     }
 
+    val shape = MaterialTheme.shapes.large
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.kaitHubPanel(shape).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(document.fileName, style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(onClick = { preview = document }, enabled = files != null && !busy) {
@@ -211,7 +214,7 @@ private fun WorkDocumentPreview(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().kaitHubBackdrop(MaterialTheme.colorScheme.surface).padding(16.dp)) {
                 Text(document.fileName, style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.kaithub_work_file_close)) }

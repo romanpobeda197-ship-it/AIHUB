@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.ui.modifier.kaitHubBackdrop
 
 @Composable
 fun AssistantBackground(assistant: Assistant, modifier: Modifier) {
@@ -45,5 +46,7 @@ fun AssistantBackground(assistant: Assistant, modifier: Modifier) {
                     )
             )
         }
+    } else {
+        Box(modifier.fillMaxSize().kaitHubBackdrop())
     }
 }

@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import me.rerere.hugeicons.stroke.GridView
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 import me.rerere.rikkahub.ui.moxy.theme.MoxyNight
@@ -48,13 +48,16 @@ internal fun KaitHubNavigation(
     moxyState: MoxyVisualState = MoxyVisualState.IDLE,
 ) {
     val navigator = LocalNavController.current
+    val barShape = RoundedCornerShape(20.dp)
+    val tabShape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = barShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            Modifier.selectableGroup().padding(horizontal = 4.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().kaitHubPanel(barShape, strength = 0.6f)
+                .selectableGroup().padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -63,12 +66,11 @@ internal fun KaitHubNavigation(
                 val moxy = tab == KaitHubTab.RHYTHM
                 Surface(
                     modifier = Modifier.weight(if (moxy) 1.35f else 1f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = if (moxy && active) BorderStroke(1.dp, MoxyViolet.copy(alpha = 0.75f)) else null,
+                    shape = tabShape,
                     color = when {
                         moxy -> MoxyNight
                         active -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        else -> Color.Transparent
                     },
                     contentColor = when {
                         moxy -> Color(0xFFE9E6FF)
@@ -77,9 +79,19 @@ internal fun KaitHubNavigation(
                     },
                 ) {
                     Column(
-                        modifier = Modifier.selectable(active, role = Role.Tab) {
-                            if (!active) navigator.showPrimaryTab(tab.route)
-                        }.heightIn(min = if (moxy) 65.dp else 48.dp).padding(vertical = 5.dp),
+                        modifier = Modifier
+                            .then(
+                                when {
+                                    moxy -> Modifier.kaitHubPanel(tabShape, MoxyViolet, if (active) 1f else 0.78f, dark = true)
+                                    active -> Modifier.kaitHubPanel(tabShape)
+                                    else -> Modifier
+                                },
+                            )
+                            .selectable(active, role = Role.Tab) {
+                                if (!active) navigator.showPrimaryTab(tab.route)
+                            }
+                            .heightIn(min = if (moxy) 65.dp else 48.dp)
+                            .padding(vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     ) {

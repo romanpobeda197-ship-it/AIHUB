@@ -57,6 +57,7 @@ import me.rerere.rikkahub.data.kaithub.workCanvasMaxBytes
 import me.rerere.rikkahub.data.kaithub.workCanvasRef
 import me.rerere.rikkahub.ui.components.message.WorkVersionsDialog
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.modifier.kaitHubBackdrop
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
@@ -109,7 +110,9 @@ internal fun WorkCanvasDialog(
     val next = forward.firstOrNull() ?: loaded?.nextId
     Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
+            Column(
+                Modifier.fillMaxSize().kaitHubBackdrop(MaterialTheme.colorScheme.surface).imePadding().padding(12.dp),
+            ) {
                 Text(
                     text = (loaded?.name ?: document.fileName).removeSuffix(".html"),
                     style = MaterialTheme.typography.titleLarge,

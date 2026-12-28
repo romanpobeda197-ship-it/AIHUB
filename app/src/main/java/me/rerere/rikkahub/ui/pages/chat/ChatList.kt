@@ -564,13 +564,13 @@ private fun ChatLoadingIndicator(processingStatus: String?, action: Int? = null,
     }
     val state = if (action == null) MoxyVisualState.THINKING else MoxyVisualState.WORKING
     val container = if (moxy) {
-        val radius = 16.dp
+        val shape = RoundedCornerShape(16.dp)
         val motion = moxyMotionEnabled()
         val phase = rememberMoxyPhase(state, motion)
         Modifier
-            .clip(RoundedCornerShape(radius))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .kaitHubGloss(radius, state.colors().first(), LocalDarkMode.current, phase.takeIf { motion })
+            .kaitHubGloss(shape, state.colors().first(), LocalDarkMode.current, phase.takeIf { motion })
             .padding(start = 7.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
     } else {
         Modifier.padding(horizontal = 8.dp, vertical = 6.dp)

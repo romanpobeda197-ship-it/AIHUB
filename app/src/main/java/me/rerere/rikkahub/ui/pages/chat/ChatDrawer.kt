@@ -100,6 +100,7 @@ import me.rerere.ui.toast.ToastType
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.useEditState
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.utils.mirrorForRtl
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.utils.navigateToChatPage
@@ -322,13 +323,17 @@ internal fun ChatDrawerContent(
         }
     }
 
+    val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+    val shortcutShape = RoundedCornerShape(14.dp)
     ModalDrawerSheet(
         modifier = Modifier.width(minOf(320.dp, screenSize.width * 0.82f)),
-        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+        drawerShape = drawerShape,
         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                .kaitHubPanel(drawerShape, strength = 0.64f)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (!scrollableHeader) drawerHeader()
@@ -380,11 +385,12 @@ internal fun ChatDrawerContent(
             Surface(
                 onClick = { open(Screen.AssistantDetail(assistant.id.toString())) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = shortcutShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Row(
-                    modifier = Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.kaitHubPanel(shortcutShape)
+                        .heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -401,10 +407,11 @@ internal fun ChatDrawerContent(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(14.dp),
+                shape = shortcutShape,
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    modifier = Modifier.kaitHubPanel(shortcutShape)
+                        .padding(start = 8.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
@@ -742,9 +749,10 @@ internal fun ChatDrawerContent(
 @Composable
 private fun DrawerTab(tab: KaitHubTab, selected: Boolean, onClick: () -> Unit) {
     val palette = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(11.dp)
     Box(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
-            .background(if (selected) palette.secondaryContainer else Color.Transparent)
+        modifier = Modifier.fillMaxWidth().clip(shape)
+            .then(if (selected) Modifier.background(palette.secondaryContainer).kaitHubPanel(shape) else Modifier)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick),
     ) {
         if (selected) {

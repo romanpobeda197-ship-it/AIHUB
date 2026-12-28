@@ -167,8 +167,7 @@ fun ChatInput(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    val containerRadius = 24.dp
-    val containerShape = RoundedCornerShape(containerRadius)
+    val containerShape = RoundedCornerShape(24.dp)
     val modelListState = rememberModelListState(
         modelId = chatModel?.id,
         providers = settings.chatProviders,
@@ -285,7 +284,7 @@ fun ChatInput(
             ) {
                 Column(
                     modifier = Modifier
-                        .kaitHubGloss(containerRadius, MaterialTheme.colorScheme.primary, LocalDarkMode.current)
+                        .kaitHubGloss(containerShape, MaterialTheme.colorScheme.primary, LocalDarkMode.current)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
