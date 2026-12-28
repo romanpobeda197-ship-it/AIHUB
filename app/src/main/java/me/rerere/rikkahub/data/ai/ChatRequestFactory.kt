@@ -35,8 +35,8 @@ import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.CHAT_WEB_SCRAPE
 import me.rerere.rikkahub.data.ai.tools.CHAT_WEB_SEARCH
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
-import me.rerere.rikkahub.data.ai.tools.MoxyWebResearch
-import me.rerere.rikkahub.data.ai.tools.compactMoxyWebHistory
+import me.rerere.rikkahub.data.ai.tools.ChatWebResearch
+import me.rerere.rikkahub.data.ai.tools.compactWebResearchHistory
 import me.rerere.rikkahub.data.ai.tools.initialWebSearchQuery
 import me.rerere.rikkahub.data.ai.tools.initialWebSearchTool
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
@@ -82,6 +82,7 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.getAssistantOf
 import me.rerere.rikkahub.data.model.getChatModelOf
+import me.rerere.rikkahub.data.model.usesDefaultWebSearch
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
@@ -111,6 +112,7 @@ class ChatTurnContext(
     val textCanvasMode: Boolean = false,
     val allowSharedModelFallback: Boolean = false,
     val initialSearchQuery: String? = null,
+    val defaultWebSearch: Boolean = false,
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -150,6 +152,7 @@ class ChatRequestFactory(
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val mode = conversation.config.kaitHubMode
         val isMoxy = conversation.id == rhythmChatId
+        val defaultWebSearch = conversation.usesDefaultWebSearch
         val workMode = mode.usesWorkTools || isMoxy
         val model = settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
@@ -159,7 +162,7 @@ class ChatRequestFactory(
             !(provider.isKaitHubSharedProvider() && model.modelId == KAIT_HUB_AUTO_MODEL)
         val useWorkTools = workMode && !textCanvasMode
         val configuredAssistant = settings.getAssistantOf(conversation).forKaitHubMode(useWorkTools)
-        val initialSearch = history.initialWebSearchQuery(includeAiDigest = isMoxy && configuredAssistant.enableWebSearch)
+        val initialSearch = history.initialWebSearchQuery(includeAiDigest = defaultWebSearch && configuredAssistant.enableWebSearch)
             .takeIf { !textCanvasMode && BuiltInTools.Search !in model.tools }
         val assistant = if (initialSearch != null) configuredAssistant.copy(enableWebSearch = true) else configuredAssistant
         return ChatTurnContext(
@@ -175,6 +178,7 @@ class ChatRequestFactory(
             textCanvasMode = textCanvasMode,
             allowSharedModelFallback = conversation.config?.allowSharedModelFallback == true,
             initialSearchQuery = initialSearch,
+            defaultWebSearch = defaultWebSearch,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             tools = if (textCanvasMode) emptyList() else chatToolFactory.createTools(
                 settings = settings,
@@ -223,8 +227,8 @@ class ChatRequestFactory(
                 modelId = turn.model.id,
             )
         }
-        val research = if (turn.conversationId == rhythmChatId) {
-            MoxyWebResearch(
+        val research = if (turn.defaultWebSearch) {
+            ChatWebResearch(
                 existingTools = messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.getTools().orEmpty(),
                 isAiBrief = turn.initialSearchQuery?.let { turn.settings.useAiNewsFeeds(it) } == true,
             )
@@ -390,11 +394,6 @@ class ChatRequestFactory(
                         turn.initialSearchQuery != null ->
                             append("The app can run an explicit search before asking the model for a reply. ")
                     }
-                    if (CHAT_WEB_SEARCH in excludedTools) {
-                        append("Finish using the verified findings already available. If there are fewer relevant " +
-                            "dated sources than requested, report the actual number. ")
-                    }
-                    if (CHAT_WEB_SCRAPE in excludedTools) append("Use the pages already read. ")
                     if (supportsTools && turn.tools.any { it.name == "create_work_document" }) {
                         append("When a file is requested, call create_work_document with the completed content " +
                             "once you have enough material. For a research document, include actual source URLs, " +
@@ -474,6 +473,12 @@ class ChatRequestFactory(
                         "or the tool returned an error, report that rather than guessing. Search again only if needed.")
                 }
 
+                if (CHAT_WEB_SEARCH in excludedTools || CHAT_WEB_SCRAPE in excludedTools) {
+                    appendLine().appendLine()
+                    append("Use the sources already collected to finish the request. If there are fewer relevant " +
+                        "dated sources than requested, report the actual number.")
+                }
+
                 // 记忆
                 if (assistant.enableMemory) {
                     appendLine()
@@ -489,7 +494,7 @@ class ChatRequestFactory(
                 add(UIMessage.system(prompt = system).copy(isSynthetic = true))
             }
             val history = messages.limitContext(assistant.contextMessageLimit).withContinuationHint().let {
-                if (turn.conversationId == rhythmChatId) it.compactMoxyWebHistory() else it
+                if (turn.defaultWebSearch) it.compactWebResearchHistory() else it
             }
             addAll(if (turn.textCanvasMode) history.forTextCanvas(canvasSource) else history)
         }.transforms(

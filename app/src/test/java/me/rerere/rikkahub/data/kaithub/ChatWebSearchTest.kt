@@ -7,8 +7,8 @@ import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.CHAT_WEB_SEARCH
-import me.rerere.rikkahub.data.ai.tools.MoxyWebResearch
-import me.rerere.rikkahub.data.ai.tools.compactMoxyWebHistory
+import me.rerere.rikkahub.data.ai.tools.ChatWebResearch
+import me.rerere.rikkahub.data.ai.tools.compactWebResearchHistory
 import me.rerere.rikkahub.data.ai.tools.explicitChatSearchQuery
 import me.rerere.rikkahub.data.ai.tools.initialWebSearchQuery
 import me.rerere.rikkahub.data.ai.tools.useAiNewsFeeds
@@ -21,7 +21,7 @@ import org.junit.Test
 
 class ChatWebSearchTest {
     @Test
-    fun `Moxy can start a fresh AI digest without a search command`() {
+    fun `built-in assistants can start a fresh AI digest without a search command`() {
         val request = "Подготовь сводку из трёх важных новостей ИИ за последние 24 часа."
         val history = listOf(UIMessage.user("$request Собери сводку в PDF."))
         val query = requireNotNull(history.initialWebSearchQuery(includeAiDigest = true))
@@ -41,7 +41,7 @@ class ChatWebSearchTest {
         val previousReply = UIMessage(role = MessageRole.ASSISTANT, parts = previousResults + savedFile)
         val history = listOf(UIMessage.user("Summarize"), previousReply, UIMessage.user("Why did you stop?"))
 
-        val context = history.compactMoxyWebHistory()
+        val context = history.compactWebResearchHistory()
         val outputs = context[1].getTools()
         assertEquals(previousResults.size + 1, outputs.size)
         assertTrue(outputs.take(25).sumOf { (it.output.single() as UIMessagePart.Text).text.length } < 4_000)
@@ -53,7 +53,7 @@ class ChatWebSearchTest {
     @Test
     fun `batched lookups share a budget and duplicate queries cost no lookup`() = runTest {
         var lookups = 0
-        val research = MoxyWebResearch(emptyList(), isAiBrief = false)
+        val research = ChatWebResearch(emptyList(), isAiBrief = false)
         val search = research.wrap(Tool(CHAT_WEB_SEARCH, "Search", execute = {
             lookups++
             listOf(UIMessagePart.Text("""{"items":[]}"""))

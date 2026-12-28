@@ -1,9 +1,11 @@
 package me.rerere.rikkahub.data.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findChatModelById
 import me.rerere.rikkahub.data.datastore.resolveChatModel
@@ -35,8 +37,11 @@ data class ConversationConfig(
     val manualSharedModel: Boolean = false,
     val allowSharedModelFallback: Boolean = false,
     val canvasMode: Boolean = false,
-    val moxySearchDisabled: Boolean = false,
+    @SerialName("moxySearchDisabled") val defaultSearchDisabled: Boolean = false,
 )
+
+internal val Conversation.usesDefaultWebSearch: Boolean
+    get() = id == rhythmChatId || assistantId == DEFAULT_ASSISTANT_ID
 
 internal enum class KaitHubChatMode {
     CHAT, WORK, CANVAS;
@@ -100,7 +105,7 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
             config = updated.toConversationConfig().copy(
                 workMode = config.workMode,
                 canvasMode = config.canvasMode,
-                moxySearchDisabled = config.moxySearchDisabled,
+                defaultSearchDisabled = config.defaultSearchDisabled,
                 manualSharedModel = config.manualSharedModel,
                 allowSharedModelFallback = config.allowSharedModelFallback,
                 builtInSearch = if (updated.chatModelId == config.chatModelId) {
@@ -136,8 +141,8 @@ fun Settings.getStoredAssistantOf(conversation: Conversation): Assistant =
 /** 会话所属的助手（会话视角）。 */
 fun Settings.getAssistantOf(conversation: Conversation): Assistant {
     val stored = getStoredAssistantOf(conversation).withConversation(conversation)
-    val assistant = if (conversation.id == rhythmChatId) {
-        stored.copy(enableWebSearch = conversation.config?.moxySearchDisabled != true)
+    val assistant = if (conversation.usesDefaultWebSearch) {
+        stored.copy(enableWebSearch = conversation.config?.defaultSearchDisabled != true)
     } else stored
     if (conversation.config == null) return assistant
     // 助手自身的失效引用在读取设置时已清理，会话上固定的这份在这里滤掉

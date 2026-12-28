@@ -28,7 +28,7 @@ import org.junit.Test
 
 class KaitHubWorkModeTest {
     @Test
-    fun moxyDefaultsToSearchAndPreservesAnExplicitOptOut() {
+    fun builtInChatsDefaultToSearchAndKeepExplicitOptOuts() {
         val settings = Settings()
         val assistant = settings.getCurrentAssistant()
         val chat = Conversation(
@@ -37,15 +37,21 @@ class KaitHubWorkModeTest {
             config = Json.decodeFromString(ConversationConfig.serializer(), """{"enableWebSearch":false}"""),
         )
         val moxy = chat.copy(id = rhythmChatId)
-        assertFalse(settings.getAssistantOf(chat).enableWebSearch)
+        assertTrue(settings.getAssistantOf(chat.copy(config = null)).enableWebSearch)
+        assertTrue(settings.getAssistantOf(chat).enableWebSearch)
         assertTrue(settings.getAssistantOf(moxy).enableWebSearch)
-        val disabled = moxy.copy(config = checkNotNull(moxy.config).copy(moxySearchDisabled = true))
+        val custom = Assistant(enableWebSearch = false)
+        val customSettings = settings.copy(assistants = settings.assistants + custom)
+        assertFalse(customSettings.getAssistantOf(chat.copy(assistantId = custom.id)).enableWebSearch)
+        val disabled = chat.copy(config = checkNotNull(chat.config).copy(defaultSearchDisabled = true))
             .withAssistantUpdate(assistant.copy(enableWebSearch = true), settings)
         val persisted = Json.decodeFromString(
             ConversationConfig.serializer(),
             Json.encodeToString(ConversationConfig.serializer(), checkNotNull(disabled.config)),
         )
         assertFalse(settings.getAssistantOf(disabled.copy(config = persisted)).enableWebSearch)
+        val legacyMoxy = Json.decodeFromString(ConversationConfig.serializer(), """{"moxySearchDisabled":true}""")
+        assertFalse(settings.getAssistantOf(moxy.copy(config = legacyMoxy)).enableWebSearch)
     }
 
     @Test

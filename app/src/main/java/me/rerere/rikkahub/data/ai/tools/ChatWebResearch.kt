@@ -17,7 +17,7 @@ private const val OLD_SEARCH_RESULTS = 2
 private const val OMITTED_WEB_RESULT = "Earlier web output omitted from model context."
 
 /** Counts actual lookups, including calls batched into one model response. */
-internal class MoxyWebResearch(
+internal class ChatWebResearch(
     existingTools: List<UIMessagePart.Tool>,
     private val isAiBrief: Boolean,
 ) {
@@ -57,7 +57,7 @@ internal class MoxyWebResearch(
  * Keep tool-call/result pairs intact for the provider. Only the copy sent to the
  * model is compacted; the chat still displays the original trace and sources.
  */
-internal fun List<UIMessage>.compactMoxyWebHistory(): List<UIMessage> {
+internal fun List<UIMessage>.compactWebResearchHistory(): List<UIMessage> {
     val lastUser = indexOfLast { it.role == MessageRole.USER }
     var earlierSearches = 0
     var currentSearches = 0

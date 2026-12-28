@@ -61,7 +61,6 @@ import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
-import me.rerere.rikkahub.data.kaithub.rhythmChatId
 import me.rerere.rikkahub.data.kaithub.runningWorkAction
 import me.rerere.rikkahub.data.model.KaitHubChatMode
 import me.rerere.rikkahub.data.model.withKaitHubMode
@@ -84,6 +83,7 @@ import me.rerere.rikkahub.data.model.localFileUrls
 import me.rerere.rikkahub.data.model.replaceUserRegexes
 import me.rerere.rikkahub.data.model.selectBranch
 import me.rerere.rikkahub.data.model.toMessageNode
+import me.rerere.rikkahub.data.model.usesDefaultWebSearch
 import me.rerere.rikkahub.data.model.withAssistantUpdate
 import me.rerere.rikkahub.data.model.withNodeFavorite
 import me.rerere.rikkahub.data.model.withToolApproval
@@ -910,9 +910,9 @@ class ChatService(
     // 模型不支持工具调用时，搜索和 MCP 工具都不会生效，提醒一下
     private fun warnIfToolsUnavailable(turn: ChatTurnContext, conversationId: Uuid) {
         if (turn.textCanvasMode || ModelAbility.TOOL in turn.model.abilities) return
-        if (turn.initialSearchQuery == null && shouldUseExternalWebSearch(turn.assistant, turn.model) ||
-            mcpManager.getAllAvailableTools(turn.assistant).isNotEmpty()
-        ) {
+        val searchNeedsTools = !turn.defaultWebSearch && turn.initialSearchQuery == null &&
+            shouldUseExternalWebSearch(turn.assistant, turn.model)
+        if (searchNeedsTools || mcpManager.getAllAvailableTools(turn.assistant).isNotEmpty()) {
             addError(
                 IllegalStateException(context.getString(R.string.tools_warning)),
                 conversationId,
@@ -1229,19 +1229,19 @@ class ChatService(
     ) {
         withLoadedSession(conversationId) { session ->
             val conversation = session.state.value
-            val isMoxy = conversationId == rhythmChatId
-            if (conversation.config != null || isMoxy) {
-                val moxySettings = if (isMoxy) settingsStore.awaitLoaded() else null
+            val defaultWebSearch = conversation.usesDefaultWebSearch
+            if (conversation.config != null || defaultWebSearch) {
+                val settings = if (defaultWebSearch) settingsStore.awaitLoaded() else null
                 session.updateMetadata(
                     transform = { current ->
-                        val bound = if (moxySettings != null) current.bindConfig(moxySettings) else current
+                        val bound = if (settings != null) current.bindConfig(settings) else current
                         bound.copy(
                             config = bound.config?.let { config ->
                                 config.copy(
                                     enableWebSearch = enableWebSearch ?: config.enableWebSearch,
                                     builtInSearch = builtInSearch ?: config.builtInSearch,
-                                    moxySearchDisabled = if (isMoxy && enableWebSearch != null) !enableWebSearch
-                                        else config.moxySearchDisabled,
+                                    defaultSearchDisabled = if (defaultWebSearch && enableWebSearch != null) !enableWebSearch
+                                        else config.defaultSearchDisabled,
                                 )
                             }
                         )
