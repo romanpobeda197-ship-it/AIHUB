@@ -73,12 +73,18 @@ prefers the enabled `gemini-4-hydrogen-free` entry in the Core model catalog
 and uses the administrator's economy route if that entry is unavailable.
 Configure the enabled economy route before using Rhythm.
 
-The Core enables each integration only when its key is present. Use the same
+Without a Brave key, news tasks use public AI-industry RSS and Atom feeds
+(TechCrunch, Ars Technica, The Verge and Habr). The model selects relevant
+stories published in the last 24 hours and the result includes their original
+links. With a Brave key, the existing web search supports topics beyond those
+feeds. Both modes use the Core's existing chat model for the summary.
+
+Use the same
 owner-only secret file permissions as `.kaithub-private/teamorouter.key`.
 
 | Integration | Environment variable | File relative to Core's `app/` |
 | --- | --- | --- |
-| Brave Search for fresh sources | `KAITHUB_RHYTHM_BRAVE_KEY` | `.kaithub-private/rhythm-brave.key` |
+| Brave Search for broader web search (optional) | `KAITHUB_RHYTHM_BRAVE_KEY` | `.kaithub-private/rhythm-brave.key` |
 | OpenAI image generation | `KAITHUB_RHYTHM_IMAGE_KEY` | `.kaithub-private/rhythm-image.key` |
 
 `KAITHUB_RHYTHM_IMAGE_MODEL` defaults to `gpt-image-1`. VK tasks prepare a post

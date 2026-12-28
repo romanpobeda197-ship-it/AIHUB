@@ -3,7 +3,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -141,9 +141,71 @@ class RhythmGenerationTest(unittest.IsolatedAsyncioTestCase):
     async def test_news_links_come_from_search(self):
         task = {"zone": "Europe/Moscow", "kind": "news", "prompt": "Новости науки"}
         sources = [{"title": "Research", "url": "https://example.com/research", "snippet": "An abstract"}]
-        with (patch.object(rhythm_providers, "news_sources", new_callable=AsyncMock, return_value=sources),
+        with (patch.object(rhythm_providers, "search_key", return_value="brave"),
+              patch.object(rhythm_providers, "news_sources", new_callable=AsyncMock, return_value=sources),
               patch.object(rhythm_providers, "text_result", new_callable=AsyncMock, return_value="Новость [1]") as summarize):
             status, result, links, images = await rhythm_providers.generate(None, task)
         self.assertEqual((status, result, images), ("ready", "Новость [1]", []))
         self.assertEqual(links, [{"title": "Research", "url": "https://example.com/research"}])
         self.assertIn("An abstract", summarize.await_args.args[2])
+
+
+    def test_feed_formats_skip_old_or_unsafe_entries(self):
+        now = datetime(2026, 12, 28, 8, tzinfo=timezone.utc)
+        rss = b"""<rss version="2.0"><channel>
+          <item><title>New model</title><link>https://example.com/model#release</link>
+            <pubDate>Mon, 28 Dec 2026 07:00:00 GMT</pubDate>
+            <description><![CDATA[<p>A release &amp; a benchmark.</p>]]></description></item>
+          <item><title>Older story</title><link>https://example.com/old</link>
+            <pubDate>Sat, 26 Dec 2026 08:00:00 GMT</pubDate></item>
+          <item><title>Unsafe link</title><link>javascript:alert(1)</link>
+            <pubDate>Mon, 28 Dec 2026 07:00:00 GMT</pubDate></item>
+        </channel></rss>"""
+        atom = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+          <title>New research</title><link rel="alternate" href="https://example.com/research"/>
+          <published>2026-12-28T07:30:00Z</published><summary>A new paper.</summary>
+        </entry></feed>"""
+        self.assertEqual([source for _, source in rhythm_providers.parse_feed(rss, now)], [{
+            "title": "New model", "url": "https://example.com/model",
+            "snippet": "A release & a benchmark.", "published": "2026-12-28T07:00:00+00:00",
+        }])
+        self.assertEqual(rhythm_providers.parse_feed(atom, now)[0][1]["url"], "https://example.com/research")
+        with self.assertRaises(ValueError):
+            rhythm_providers.parse_feed(b'<!DOCTYPE rss><rss version="2.0"><channel/></rss>', now)
+
+    async def test_rss_tolerates_unavailable_feeds_and_deduplicates(self):
+        async def sample_feed(client, url, now):
+            if url == "https://example.com/unavailable":
+                raise ValueError("Malformed feed")
+            date = now - timedelta(hours=1)
+            return [(date, {
+                "title": "Same story", "url": "https://example.com/article",
+                "snippet": "A release", "published": date.isoformat(),
+            })]
+
+        with (patch.object(rhythm_providers, "AI_NEWS_FEEDS", (
+                  "https://example.com/unavailable", "https://example.com/one", "https://example.com/two",
+              )),
+              patch.object(rhythm_providers, "fetch_feed", side_effect=sample_feed)):
+            sources = await rhythm_providers.rss_sources()
+
+        self.assertEqual([source["url"] for source in sources], ["https://example.com/article"])
+
+    async def test_news_without_brave_uses_only_selected_feed_references(self):
+        task = {"zone": "Europe/Moscow", "kind": "news", "prompt": "Новости ИИ"}
+        sources = [
+            {"title": "Funding", "url": "https://example.com/funding", "snippet": "A deal"},
+            {"title": "Model", "url": "https://example.com/model", "snippet": "A release"},
+        ]
+        with (patch.object(rhythm_providers, "search_key", return_value=None),
+              patch.object(rhythm_providers.model_gateway, "provider_key", return_value="teamo"),
+              patch.object(rhythm_providers, "rss_sources", new_callable=AsyncMock, return_value=sources),
+              patch.object(rhythm_providers, "news_sources", new_callable=AsyncMock) as brave,
+              patch.object(rhythm_providers, "text_result", new_callable=AsyncMock,
+                           return_value='{"summary":"Вышла модель.","sources":[2]}') as summarize):
+            self.assertTrue(rhythm_providers.capabilities()["news"])
+            status, result, links, images = await rhythm_providers.generate(None, task)
+        brave.assert_not_awaited()
+        self.assertEqual((status, result, images), ("ready", "Вышла модель.", []))
+        self.assertEqual(links, [{"title": "Model", "url": "https://example.com/model"}])
+        self.assertIn("A release", summarize.await_args.args[2])

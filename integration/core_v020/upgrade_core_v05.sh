@@ -81,7 +81,10 @@ live, staging = map(Path, sys.argv[1:])
 known = {
     "server_v020.py": ("b9895bf14742fe7a6b1595ef9ecf5692f52cba576c69fd1d331fe68c3cbce7d8",),
     "rhythm.py": (None,),
-    "rhythm_providers.py": (None,),
+    "rhythm_providers.py": (
+        None,
+        "f0eb9f642f54d5b5fccdaef63ed5f4bffd392c0313d0857fcdae301833ff4863",
+    ),
     "work_documents.py": (
         None,
         "23c43e76dff6400f5558409dd52c80f990a4571863fa677a9fdbe5da85ef97ef",
