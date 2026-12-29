@@ -120,6 +120,7 @@ import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 import me.rerere.rikkahub.utils.base64Decode
@@ -524,6 +525,7 @@ private fun ChatPageContent(
                                 onMedia = { navController.navigate(Screen.MediaCreationSessions) },
                             )
                             FilterChip(
+                                modifier = Modifier.kaitHubPanel(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
                                 selected = searchModeOf(assistant.enableWebSearch, currentChatModel) != SearchMode.OFF,
                                 enabled = !generating,
                                 onClick = { showSearchPicker = true },

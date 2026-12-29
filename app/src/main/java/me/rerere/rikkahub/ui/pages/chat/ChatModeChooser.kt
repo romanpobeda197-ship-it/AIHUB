@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -55,12 +57,13 @@ internal fun ChatModeChooser(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilterChip(
+                modifier = Modifier.kaitHubPanel(RoundedCornerShape(14.dp)),
                 selected = mode.usesWorkTools,
                 enabled = enabled,
                 onClick = { showModes = true },
                 label = { Text(stringResource(mode.label)) },
                 leadingIcon = { Icon(mode.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                shape = CircleShape,
+                shape = RoundedCornerShape(14.dp),
             )
             DropdownMenu(expanded = showModes, onDismissRequest = { showModes = false }) {
                 KaitHubChatMode.entries.forEach { option ->
@@ -84,7 +87,7 @@ internal fun ChatModeChooser(
                 )
             }
         }
-        IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp).kaitHubPanel(RoundedCornerShape(14.dp))) {
             Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections))
         }
     }

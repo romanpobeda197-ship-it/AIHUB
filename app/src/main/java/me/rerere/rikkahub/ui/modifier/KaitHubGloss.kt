@@ -20,7 +20,7 @@ import me.rerere.rikkahub.ui.theme.LocalDarkMode
 internal fun Modifier.kaitHubPanel(
     shape: Shape,
     accent: Color = MaterialTheme.colorScheme.primary,
-    strength: Float = 0.72f,
+    strength: Float = 0.95f,
     dark: Boolean = LocalDarkMode.current,
 ): Modifier = kaitHubGloss(shape, accent, dark, strength = strength)
 
@@ -38,31 +38,43 @@ internal fun Modifier.kaitHubGloss(
         val light = Color(0xFFF2F6FF)
         val shade = Color(0xFF0C1124)
         val surface = Brush.verticalGradient(
-            0f to light.copy(alpha = (if (dark) 0.16f else 0.64f) * strength),
+            0f to light.copy(alpha = (if (dark) 0.38f else 0.64f) * strength),
             0.36f to light.copy(alpha = (if (dark) 0.035f else 0.14f) * strength),
             0.70f to shade.copy(alpha = 0f),
             1f to shade.copy(alpha = (if (dark) 0.26f else 0.12f) * strength),
         )
         val reflection = Brush.radialGradient(
-            colors = listOf(accent.copy(alpha = (if (dark) 0.24f else 0.17f) * strength), accent.copy(alpha = 0f)),
+            colors = listOf(accent.copy(alpha = (if (dark) 0.46f else 0.17f) * strength), accent.copy(alpha = 0f)),
             center = Offset(size.width * 0.83f, size.height * 1.10f),
             radius = size.width * 0.52f,
         )
         val rim = Brush.linearGradient(
             0f to light.copy(alpha = (if (dark) 0.77f else 0.98f) * strength),
             0.28f to light.copy(alpha = (if (dark) 0.32f else 0.76f) * strength),
-            0.58f to accent.copy(alpha = (if (dark) 0.20f else 0.42f) * strength),
-            1f to accent.copy(alpha = (if (dark) 0.55f else 0.74f) * strength),
+            0.58f to accent.copy(alpha = (if (dark) 0.90f else 0.42f) * strength),
+            1f to accent.copy(alpha = (if (dark) 1f else 0.74f) * strength),
             start = Offset.Zero,
             end = Offset(size.width * 0.9f, size.height),
         )
         val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        val stroke = Stroke(width = 2.dp.toPx())
+        val stroke = Stroke(width = 3.dp.toPx())
+        val sheen = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            cubicTo(size.width * 0.66f, size.height * 0.16f, size.width * 0.38f, size.height * 0.66f, 0f, size.height * 0.40f)
+            close()
+        }
+        val sheenBrush = Brush.linearGradient(
+            listOf(light.copy(alpha = 0.30f * strength), light.copy(alpha = 0.02f)),
+            Offset.Zero, Offset(size.width * 0.7f, size.height * 0.5f),
+        )
 
         onDrawBehind {
             drawPath(outline, surface)
             drawPath(outline, reflection)
             clipPath(outline) {
+                drawPath(sheen, sheenBrush)
+                drawPath(outline, accent.copy(alpha = 0.15f * strength), style = Stroke(7.dp.toPx()))
                 drawPath(outline, rim, style = stroke)
                 reflectionPhase?.let { phase ->
                     val width = size.width * 0.48f

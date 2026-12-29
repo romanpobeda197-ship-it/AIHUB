@@ -219,7 +219,7 @@ internal fun ChatDrawerContent(
                         onClose?.invoke()
                         navigateToChatPage(navController)
                     },
-                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp).kaitHubPanel(RoundedCornerShape(13.dp)),
                     shape = RoundedCornerShape(13.dp),
                     contentPadding = ButtonDefaults.ContentPadding,
                 ) {
@@ -332,7 +332,7 @@ internal fun ChatDrawerContent(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().fillMaxHeight()
-                .kaitHubPanel(drawerShape, strength = 0.64f)
+                .kaitHubPanel(drawerShape, strength = 1f)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
