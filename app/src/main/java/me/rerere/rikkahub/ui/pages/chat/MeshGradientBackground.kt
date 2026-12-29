@@ -113,20 +113,7 @@ fun MeshGradientBackground(
                 color = blobWarm,
                 centerAlpha = alphaWarm,
             )
-            for (index in 0..2) {
-                val y = h * (0.18f + index * 0.23f) + sin(p1 + index) * h * 0.06f
-                val ribbon = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(-w * 0.1f, y + h * 0.20f)
-                    cubicTo(w * 0.32f, y - h * 0.12f, w * 0.64f, y + h * 0.15f, w * 1.1f, y - h * 0.16f)
-                    lineTo(w * 1.1f, y - h * 0.10f)
-                    cubicTo(w * 0.64f, y + h * 0.22f, w * 0.32f, y - h * 0.06f, -w * 0.1f, y + h * 0.28f)
-                    close()
-                }
-                drawPath(ribbon, Brush.verticalGradient(
-                    listOf(Color.Transparent, (if (index == 1) blobWarm else blobBlue).copy(alpha = if (dark) 0.45f else 0.18f), Color.Transparent),
-                    startY = y - h * 0.16f, endY = y + h * 0.28f,
-                ))
-            }
+
         }
 
         content()

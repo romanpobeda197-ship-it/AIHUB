@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import me.rerere.rikkahub.ui.components.ai.ChatToolbarButton
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -54,17 +56,12 @@ internal fun ChatModeChooser(
 ) {
     var showModes by remember { mutableStateOf(false) }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
-            FilterChip(
-                modifier = Modifier.kaitHubPanel(RoundedCornerShape(14.dp)),
-                selected = mode.usesWorkTools,
-                enabled = enabled,
-                onClick = { showModes = true },
-                label = { Text(stringResource(mode.label)) },
-                leadingIcon = { Icon(mode.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                shape = RoundedCornerShape(14.dp),
-            )
+            ChatToolbarButton(onClick = { showModes = true }, enabled = enabled) {
+                Icon(mode.icon, null, Modifier.size(20.dp))
+                Text(stringResource(mode.label))
+            }
             DropdownMenu(expanded = showModes, onDismissRequest = { showModes = false }) {
                 KaitHubChatMode.entries.forEach { option ->
                     DropdownMenuItem(
@@ -87,8 +84,8 @@ internal fun ChatModeChooser(
                 )
             }
         }
-        IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp).kaitHubPanel(RoundedCornerShape(14.dp))) {
-            Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections))
+        ChatToolbarButton(onClick = onConnections, enabled = enabled) {
+            Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections), Modifier.size(22.dp))
         }
     }
 }

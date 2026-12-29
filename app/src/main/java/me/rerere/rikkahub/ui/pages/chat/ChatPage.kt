@@ -120,6 +120,7 @@ import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.ui.components.ai.ChatToolbarButton
 import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
@@ -524,14 +525,14 @@ private fun ChatPageContent(
                                 onConnections = { showWorkConnections = true },
                                 onMedia = { navController.navigate(Screen.MediaCreationSessions) },
                             )
-                            FilterChip(
-                                modifier = Modifier.kaitHubPanel(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
+                            ChatToolbarButton(
                                 selected = searchModeOf(assistant.enableWebSearch, currentChatModel) != SearchMode.OFF,
                                 enabled = !generating,
                                 onClick = { showSearchPicker = true },
-                                label = { Text(stringResource(R.string.kaithub_chat_search)) },
-                                leadingIcon = { Icon(HugeIcons.GlobalSearch, null, Modifier.size(16.dp)) },
-                            )
+                            ) {
+                                Icon(HugeIcons.GlobalSearch, null, Modifier.size(20.dp))
+                                Text(stringResource(R.string.kaithub_chat_search))
+                            }
                         }
                     },
                     belowInput = { KaitHubNavigation(tab, moxyState = if (isMoxy) chatState else MoxyVisualState.IDLE) },

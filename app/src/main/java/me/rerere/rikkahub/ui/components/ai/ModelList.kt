@@ -209,19 +209,11 @@ internal fun ModelSelectorButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
-                onClick = {
-                    state.open()
-                },
-                modifier = modifier
-            ) {
-                model?.modelId?.let {
-                    AutoAIIcon(
-                        it, Modifier
-                            .padding(end = 4.dp)
-                            .size(36.dp),
-                        color = Color.Transparent
-                    )
+            ChatToolbarButton(onClick = { state.open() }, modifier = modifier) {
+                if (model?.modelId == "kaithub:auto") {
+                    Icon(HugeIcons.Brain02, null, Modifier.size(22.dp))
+                } else {
+                    model?.modelId?.let { AutoAIIcon(it, Modifier.size(22.dp), color = Color.Transparent) }
                 }
                 Text(
                     text = model?.displayName ?: stringResource(R.string.model_list_select_model),

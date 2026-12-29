@@ -39,6 +39,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import kotlinx.coroutines.flow.drop
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Brain02
 import me.rerere.hugeicons.stroke.Idea
 import me.rerere.hugeicons.stroke.Idea01
 import me.rerere.rikkahub.R
@@ -69,24 +70,9 @@ fun ReasoningButton(
         )
     }
 
-    ToggleSurface(
-        checked = reasoningLevel.isEnabled,
-        onClick = { showPicker = true },
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(reasoningLevel.icon(), stringResource(R.string.reasoning_picker_title))
-            }
-            if (!onlyIcon) Text(reasoningLevel.label())
-        }
+    ChatToolbarButton(onClick = { showPicker = true }, modifier = modifier) {
+        Icon(HugeIcons.Brain02, stringResource(R.string.reasoning_picker_title), Modifier.size(22.dp))
+        if (!onlyIcon) Text(reasoningLevel.label())
     }
 }
 
