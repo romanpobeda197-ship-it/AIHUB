@@ -50,6 +50,9 @@ interface AgentHooks {
      */
     suspend fun finishStep(message: UIMessage, newPartsFrom: Int): UIMessage = message
 
+    /** Opt in only when finishStep can repair an interrupted text payload. */
+    fun canRecoverStream(parts: List<UIMessagePart>): Boolean = false
+
     /**
      * 请求模型之前、[prepareStep] 之前调用，返回要追加到本轮助手消息末尾的 part，通常是 [UIMessagePart.Notice]。
      *

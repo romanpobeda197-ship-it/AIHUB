@@ -1,5 +1,14 @@
 package me.rerere.rikkahub.ui.components.message
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import me.rerere.rikkahub.ui.modifier.kaitHubGloss
+import me.rerere.rikkahub.ui.moxy.animation.moxyMotionEnabled
+import me.rerere.rikkahub.ui.moxy.animation.rememberMoxyPhase
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
+import me.rerere.rikkahub.ui.moxy.theme.colors
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +49,16 @@ import me.rerere.rikkahub.utils.openUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
+internal fun Modifier.chatActivityPanel(state: MoxyVisualState): Modifier {
+    val shape = RoundedCornerShape(16.dp)
+    val motion = state != MoxyVisualState.IDLE && moxyMotionEnabled()
+    val phase = rememberMoxyPhase(state, motion)
+    return clip(shape)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .kaitHubGloss(shape, state.colors().first(), LocalDarkMode.current, phase.takeIf { motion })
+}
+
+@Composable
 internal fun ChatWorkTrace(steps: List<ThinkingStep>) {
     val actions = remember(steps) {
         steps.filter { step ->
@@ -52,7 +71,7 @@ internal fun ChatWorkTrace(steps: List<ThinkingStep>) {
     }
     if (actions.isEmpty()) return
     Column(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier = Modifier.chatActivityPanel(MoxyVisualState.WORKING).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         actions.forEach { step ->

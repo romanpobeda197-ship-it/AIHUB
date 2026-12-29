@@ -182,7 +182,11 @@
   <string name="kaithub_chat_voice_choose">Выбрать голос</string>
   <string name="kaithub_chat_voice_loading">Загружаем голоса…</string>
   <string name="kaithub_chat_voice_load">Загрузить голоса из ElevenLabs</string>
-  <string name="kaithub_canvas_incomplete_html">Модель вернула неполный HTML. Попросите её прислать страницу целиком.</string>
+  <string name="kaithub_canvas_incomplete_html">Не удалось закончить Canvas. Черновик доступен в этом сообщении.</string>
+  <string name="kaithub_canvas_continuing">Дописываю Canvas · часть %1$d</string>
+  <string name="kaithub_canvas_source_code">Исходный код Canvas</string>
+  <string name="kaithub_chat_reasoning">Обдумываю запрос…</string>
+  <string name="kaithub_chat_welcome_caption">Поиск, документы и разовые задачи</string>
   <string name="kaithub_rhythm_web">Веб-поиск</string>
   <string name="kaithub_rhythm_calculate">Расчёт</string>
   <string name="kaithub_rhythm_calculation_failed">Не удалось вычислить выражение.</string>

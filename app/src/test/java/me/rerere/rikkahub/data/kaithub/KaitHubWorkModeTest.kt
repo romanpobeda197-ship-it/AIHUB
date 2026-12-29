@@ -2,7 +2,7 @@ package me.rerere.rikkahub.data.kaithub
 
 import kotlin.uuid.Uuid
 import kotlinx.serialization.json.Json
-import me.rerere.rikkahub.data.ai.forKaitHubMode
+import me.rerere.rikkahub.data.ai.forCanvasTransport
 import me.rerere.rikkahub.data.ai.mcp.KAIT_HUB_GITHUB_MCP_URL
 import me.rerere.rikkahub.data.ai.mcp.githubWorkHeaders
 import me.rerere.rikkahub.data.ai.mcp.githubWriteTools
@@ -96,7 +96,7 @@ class KaitHubWorkModeTest {
     }
 
     @Test
-    fun `chat strips agent connections from the turn without clearing its settings`() {
+    fun `chat retains configured tools while plain HTML generation omits connections`() {
         val configured = Assistant(
             workspaceId = Uuid.random(),
             mcpServers = setOf(kaitHubGitHubMcpId, Uuid.random()),
@@ -105,14 +105,14 @@ class KaitHubWorkModeTest {
             enableWebSearch = true,
             enableMemory = true,
         )
-        val chat = configured.forKaitHubMode(workMode = false)
+        val chat = configured.forCanvasTransport(textOnly = true)
         assertNull(chat.workspaceId)
         assertTrue(chat.mcpServers.isEmpty())
         assertTrue(chat.enabledSkills.isEmpty())
         assertEquals(listOf(LocalToolOption.TimeInfo), chat.localTools)
         assertTrue(chat.enableWebSearch)
         assertTrue(chat.enableMemory)
-        assertSame(configured, configured.forKaitHubMode(workMode = true))
+        assertSame(configured, configured.forCanvasTransport(textOnly = false))
     }
 
     @Test

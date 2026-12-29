@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
@@ -61,6 +58,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.AiMagic
 import me.rerere.rikkahub.R
@@ -73,18 +71,15 @@ import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
+import me.rerere.rikkahub.ui.components.message.chatActivityPanel
+import me.rerere.rikkahub.data.model.KaitHubChatMode
+import me.rerere.rikkahub.data.model.kaitHubMode
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
-import me.rerere.rikkahub.ui.modifier.kaitHubGloss
-import me.rerere.rikkahub.ui.modifier.shimmer
-import me.rerere.rikkahub.ui.moxy.animation.moxyMotionEnabled
-import me.rerere.rikkahub.ui.moxy.animation.rememberMoxyPhase
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
-import me.rerere.rikkahub.ui.moxy.components.MoxyWelcomeCard
+import me.rerere.rikkahub.ui.moxy.components.ChatWelcomeCard
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
-import me.rerere.rikkahub.ui.moxy.theme.colors
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.ListSelectableItem
 
@@ -404,6 +399,7 @@ private fun ChatListNormal(
                                 ?: node.currentMessage.snapshotModel(),
                             assistant = assistant,
                             moxy = isMoxy,
+                            canvasMode = conversation.config.kaitHubMode == KaitHubChatMode.CANVAS,
                             loading = loading && !compressing && index == loadingIndex,
                             onRegenerate = {
                                 onRegenerate(node.currentMessage)
@@ -442,7 +438,13 @@ private fun ChatListNormal(
                     if (loading && index == loadingIndex &&
                         (compressing || node.currentMessage.runningWorkAction() == null)
                     ) {
-                        ChatLoadingIndicator(processingStatus = processingStatus, moxy = isMoxy)
+                        val reasoning = node.currentMessage.parts.lastOrNull() as? UIMessagePart.Reasoning
+                        ChatLoadingIndicator(
+                            processingStatus = processingStatus ?: if (reasoning != null && reasoning.finishedAt == null) {
+                                stringResource(R.string.kaithub_chat_reasoning)
+                            } else null,
+                            moxy = isMoxy,
+                        )
                     }
                 }
             }
@@ -463,9 +465,9 @@ private fun ChatListNormal(
                 }
             }
 
-            if (isMoxy && !loading && conversation.messageNodes.isEmpty()) {
-                item(key = "MoxyWelcome") {
-                    MoxyWelcomeCard()
+            if (!loading && conversation.messageNodes.isEmpty()) {
+                item(key = "ChatWelcome") {
+                    ChatWelcomeCard(isMoxy, assistant)
                 }
             }
 
@@ -547,34 +549,15 @@ private fun ChatListNormal(
 @Composable
 private fun ChatLoadingIndicator(processingStatus: String?, moxy: Boolean = false) {
     val state = MoxyVisualState.THINKING
-    val container = if (moxy) {
-        val shape = RoundedCornerShape(16.dp)
-        val motion = moxyMotionEnabled()
-        val phase = rememberMoxyPhase(state, motion)
-        Modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .kaitHubGloss(shape, state.colors().first(), LocalDarkMode.current, phase.takeIf { motion })
-            .padding(start = 7.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
-    } else {
-        Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-    }
     Row(
-        modifier = container,
+        modifier = Modifier.chatActivityPanel(state).padding(start = 7.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (moxy) MoxyAvatar(24.dp, state = state)
-        else Icon(HugeIcons.AiMagic, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        else Icon(HugeIcons.AiMagic, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
             text = processingStatus ?: stringResource(R.string.kaithub_work_activity_answer),
-            modifier = Modifier.shimmer(
-                isLoading = !moxy,
-                shimmerColor = Color.White,
-                backgroundColor = Color.White.copy(alpha = 0.62f),
-                durationMillis = 1800,
-                angle = 0f,
-            ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

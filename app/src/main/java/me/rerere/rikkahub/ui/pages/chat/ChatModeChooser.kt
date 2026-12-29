@@ -84,10 +84,8 @@ internal fun ChatModeChooser(
                 )
             }
         }
-        if (mode.usesWorkTools) {
-            IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp)) {
-                Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections))
-            }
+        IconButton(onClick = onConnections, enabled = enabled, modifier = Modifier.size(40.dp)) {
+            Icon(HugeIcons.McpServer, stringResource(R.string.kaithub_work_connections))
         }
     }
 }

@@ -556,6 +556,24 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `a recoverable document stream passes its partial text to finishStep once`() = runTest {
+        provider.stream {
+            text("draft")
+            throw IOException("connection reset")
+        }
+        val recovery = object : AgentHooks by hooks {
+            override fun canRecoverStream(parts: List<UIMessagePart>) =
+                parts.filterIsInstance<UIMessagePart.Text>().singleOrNull()?.text == "draft"
+
+            override suspend fun finishStep(message: UIMessage, newPartsFrom: Int) =
+                message.copy(parts = message.parts + UIMessagePart.Text("completed"))
+        }
+        val message = runToEnd(request(retry = RetryPolicy.NETWORK), recovery).finished().message
+        assertEquals(listOf("draft", "completed"), message.texts())
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
     fun `failures in the collector are not retried as network errors`() = runTest {
         provider.stream {
             text("hello")

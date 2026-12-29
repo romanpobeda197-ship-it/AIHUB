@@ -119,6 +119,7 @@ import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.useEditState
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.moxy.components.MoxyAvatar
 import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 import me.rerere.rikkahub.utils.base64Decode
@@ -319,29 +320,26 @@ private fun ChatPageContent(
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
     val activeReplyId by vm.activeReplyId.collectAsStateWithLifecycle()
     val chatMode = conversation.config.kaitHubMode
-    val workMode = chatMode.usesWorkTools
     val modelUnavailable = stringResource(R.string.model_list_select_model)
     val signedIn = LocalKaitHubProfile.current != null
     val generating = loadingJob != null
     val isMoxy = tab == KaitHubTab.RHYTHM
-    val moxyState = if (isMoxy) {
-        when {
-            conversation.isAwaitingToolApproval -> MoxyVisualState.ATTENTION
-            generating && conversation.messageNodes.lastOrNull()?.currentMessage?.runningWorkAction() != null ->
-                MoxyVisualState.WORKING
-            generating -> MoxyVisualState.THINKING
-            errors.isNotEmpty() -> MoxyVisualState.ERROR
-            else -> MoxyVisualState.IDLE
-        }
-    } else MoxyVisualState.IDLE
+    val chatState = when {
+        conversation.isAwaitingToolApproval -> MoxyVisualState.ATTENTION
+        generating && conversation.messageNodes.lastOrNull()?.currentMessage?.runningWorkAction() != null ->
+            MoxyVisualState.WORKING
+        generating -> MoxyVisualState.THINKING
+        errors.isNotEmpty() -> MoxyVisualState.ERROR
+        else -> MoxyVisualState.IDLE
+    }
     val latestCanvas = conversation.messageNodes.lastOrNull()?.currentMessage
         ?.takeIf { it.role == MessageRole.ASSISTANT }
         ?.workCanvasDocuments()?.lastOrNull()
     var openCanvas by remember(conversation.id) { mutableStateOf<UIMessagePart.Document?>(null) }
     var seenCanvasUrl by remember(conversation.id) { mutableStateOf(latestCanvas?.url) }
     var wasGenerating by remember(conversation.id) { mutableStateOf(generating) }
-    LaunchedEffect(conversation.id, latestCanvas?.url, generating, workMode, signedIn) {
-        if (signedIn && workMode && latestCanvas != null && latestCanvas.url != seenCanvasUrl &&
+    LaunchedEffect(conversation.id, latestCanvas?.url, generating, signedIn) {
+        if (signedIn && latestCanvas != null && latestCanvas.url != seenCanvasUrl &&
             latestCanvas.workCanvasRef()?.chatId == conversation.id && (generating || wasGenerating)
         ) openCanvas = latestCanvas
         seenCanvasUrl = latestCanvas?.url
@@ -367,7 +365,7 @@ private fun ChatPageContent(
     val allowAudioVideoAttachments =
         currentChatModel?.findProvider(setting.chatProviders) is ProviderSetting.Google
 
-    val activeWorkspaceId = assistant.workspaceId.takeIf { workMode }
+    val activeWorkspaceId = assistant.workspaceId
     val completionProviders = remember(activeWorkspaceId, conversation.workspaceCwd, workspaceRepository) {
         activeWorkspaceId?.let { workspaceId ->
             listOf(
@@ -412,7 +410,8 @@ private fun ChatPageContent(
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
                     rhythm = isMoxy,
-                    moxyState = moxyState,
+                    chatState = chatState,
+                    assistant = assistant,
                     onNewChat = {
                         navigateToChatPage(navController)
                     },
@@ -533,7 +532,7 @@ private fun ChatPageContent(
                             )
                         }
                     },
-                    belowInput = { KaitHubNavigation(tab, moxyState = moxyState) },
+                    belowInput = { KaitHubNavigation(tab, moxyState = if (isMoxy) chatState else MoxyVisualState.IDLE) },
                     placeholder = when {
                         chatMode == KaitHubChatMode.CANVAS -> R.string.kaithub_canvas_input
                         tab == KaitHubTab.RHYTHM -> R.string.kaithub_rhythm_prompt
@@ -642,7 +641,7 @@ private fun ChatPageContent(
             key(selectedCanvas.url) {
                 WorkCanvasDialog(
                     document = selectedCanvas,
-                    editable = workMode && setting.workCanvasAvailable && !generating &&
+                    editable = setting.workCanvasAvailable && !generating &&
                         !conversation.isAwaitingToolApproval,
                     onDismiss = { openCanvas = null },
                     onSaved = { asset ->
@@ -661,7 +660,7 @@ private fun ChatPageContent(
             }
         }
 
-        if (showWorkConnections && workMode) {
+        if (showWorkConnections) {
             ChatWorkConnections(
                 settings = setting,
                 assistant = assistant,
@@ -774,7 +773,8 @@ private fun TopBar(
     hazeState: HazeState,
     showCapsuleBackground: Boolean,
     rhythm: Boolean,
-    moxyState: MoxyVisualState,
+    chatState: MoxyVisualState,
+    assistant: Assistant,
     onNewChat: () -> Unit,
     onShowBackgroundTasks: () -> Unit,
     onShowOverview: () -> Unit,
@@ -824,7 +824,11 @@ private fun TopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (rhythm) MoxyAvatar(32.dp, state = moxyState, animated = true)
+                    if (rhythm) {
+                        MoxyAvatar(32.dp, state = chatState, animated = true)
+                    } else if (settings.displaySetting.showModelIcon) {
+                        UIAvatar(assistant.name, assistant.avatar, modifier = Modifier.size(32.dp))
+                    }
                     Column {
                         Text(
                             text = if (rhythm) {
@@ -836,11 +840,11 @@ private fun TopBar(
                             style = MaterialTheme.typography.titleSmall,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (rhythm || chatModel != null) {
+                        if (rhythm || chatState != MoxyVisualState.IDLE || chatModel != null) {
                             val mode = conversation.config.kaitHubMode
                             val modePrefix = if (mode.usesWorkTools) stringResource(mode.label) + " · " else ""
                             Text(
-                                text = if (rhythm) stringResource(moxyState.label)
+                                text = if (rhythm || chatState != MoxyVisualState.IDLE) stringResource(chatState.label)
                                     else "$modePrefix${chatModel?.displayName.orEmpty()}",
                                 overflow = TextOverflow.Ellipsis,
                                 maxLines = 1,

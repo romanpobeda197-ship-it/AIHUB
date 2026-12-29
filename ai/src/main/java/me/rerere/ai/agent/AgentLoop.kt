@@ -1,6 +1,8 @@
 package me.rerere.ai.agent
 
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -141,19 +143,24 @@ internal class AgentLoop(
                 var attempt = stepStart
                 var firstChunk: TimeMark? = null
                 var filtered = false
-                request.provider.streamText(request.providerSetting, messages, params).collect { chunk ->
-                    try {
-                        val mark = firstChunk ?: TimeSource.Monotonic.markNow().also { firstChunk = it }
-                        if (chunk is StreamChunk.Finish && chunk.finishReason == "content_filter") filtered = true
-                        attempt = handler.handle(listOf(attempt), chunk).single()
-                        preview(attempt.withStepStats(base, mark.elapsedNow()), newPartsFrom = base.parts.size)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        // 合并失败或下游处理失败都不是网络故障，不能重放模型请求
-                        throw StreamChunkHandlingException(e)
+                request.provider.streamText(request.providerSetting, messages, params)
+                    .catch { failure ->
+                        val parts = attempt.parts.drop(base.parts.size)
+                        if (failure !is IOException || filtered || !hooks.canRecoverStream(parts)) throw failure
                     }
-                }
+                    .collect { chunk ->
+                        try {
+                            val mark = firstChunk ?: TimeSource.Monotonic.markNow().also { firstChunk = it }
+                            if (chunk is StreamChunk.Finish && chunk.finishReason == "content_filter") filtered = true
+                            attempt = handler.handle(listOf(attempt), chunk).single()
+                            preview(attempt.withStepStats(base, mark.elapsedNow()), newPartsFrom = base.parts.size)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            // 合并失败或下游处理失败都不是网络故障，不能重放模型请求
+                            throw StreamChunkHandlingException(e)
+                        }
+                    }
                 if (request.recoverEmptyResponse && filtered && !attempt.hasAnswerAfter(base)) {
                     throw EmptyAgentResponseException()
                 }

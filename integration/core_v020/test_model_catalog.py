@@ -218,7 +218,7 @@ class ModelCatalogTest(unittest.TestCase):
 
         def provider(request):
             body = json.loads(request.content)
-            forwarded.append(body)
+            forwarded.append((body, request.extensions["timeout"]["read"]))
             return httpx.Response(200, json={"choices": []})
 
         with patch.dict("os.environ", {"TEAMOROUTER_API_KEY": "test-provider-key"}), patch.object(
@@ -242,7 +242,11 @@ class ModelCatalogTest(unittest.TestCase):
                 with self.subTest(model=model, fields=tuple(options)):
                     reply = self.call("a", "POST", model_gateway.CHAT_PATH, json=dict(payload, **options))
                     self.assertEqual(reply.status_code, 200)
-                    body = forwarded[-1]
+                    body, read_timeout = forwarded[-1]
+                    budget = (model_gateway.WORK_RESPONSE_TIMEOUT
+                              if options.get("kaithub_work") or options.get("reasoning_effort") == "high" else model_gateway.RESPONSE_TIMEOUT)
+                    self.assertGreater(read_timeout, budget - 5)
+                    self.assertLessEqual(read_timeout, budget)
                     self.assertEqual((body["model"], body.get("max_tokens"), body.get("reasoning_effort")),
                                      (model, limit, effort))
                     self.assertNotIn("kaithub_work", body)

@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.moxy.animation.moxyMotionEnabled
 import me.rerere.rikkahub.ui.moxy.animation.rememberMoxyPhase
@@ -78,7 +80,7 @@ internal fun MoxyStatusCard(state: MoxyVisualState, detail: String? = null, anim
 }
 
 @Composable
-internal fun MoxyWelcomeCard() {
+internal fun ChatWelcomeCard(moxy: Boolean, assistant: Assistant?) {
     val motion = moxyMotionEnabled()
     val phase = rememberMoxyPhase(MoxyVisualState.IDLE, motion)
     val shape = RoundedCornerShape(24.dp)
@@ -88,18 +90,24 @@ internal fun MoxyWelcomeCard() {
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(
-                painterResource(R.drawable.moxy_spirit),
-                contentDescription = null,
-                modifier = Modifier.size(144.dp).graphicsLayer {
-                    val wave = sin(phase.value * 6.2831855f)
-                    translationY = wave * 3.dp.toPx()
-                    scaleX = 1f + wave * 0.015f
-                    scaleY = scaleX
-                },
+            val avatar = Modifier.size(144.dp).graphicsLayer {
+                val wave = sin(phase.value * 6.2831855f)
+                translationY = wave * 3.dp.toPx()
+                scaleX = 1f + wave * 0.015f
+                scaleY = scaleX
+            }
+            val name = if (moxy) stringResource(R.string.kaithub_nav_rhythm)
+                else assistant?.name.orEmpty().ifBlank { stringResource(R.string.assistant_page_default_assistant) }
+            if (moxy) {
+                Image(painterResource(R.drawable.moxy_spirit), contentDescription = null, modifier = avatar)
+            } else if (assistant != null) {
+                UIAvatar(name, assistant.avatar, modifier = avatar)
+            }
+            Text(name, style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(if (moxy) R.string.kaithub_rhythm_caption else R.string.kaithub_chat_welcome_caption),
+                style = MaterialTheme.typography.bodyMedium,
             )
-            Text(stringResource(R.string.kaithub_nav_rhythm), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.kaithub_rhythm_caption), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

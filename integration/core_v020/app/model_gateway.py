@@ -23,6 +23,7 @@ MAX_OUTPUT_TOKENS = 2048
 ECONOMY_OUTPUT_TOKENS = 1024
 LONG_CONTEXT_CHARS = 12_000
 RESPONSE_TIMEOUT = 90
+WORK_RESPONSE_TIMEOUT = 300
 
 HEADERS = {"Cache-Control": "no-store"}
 CHAT_FIELDS = {
@@ -246,7 +247,7 @@ def install_routes(mcp, connect, get_token):
                         or len(json.dumps(payload["messages"], ensure_ascii=False)) > LONG_CONTEXT_CHARS)
 
             model = _resolve_model(connect, token, model_id, work=work, balanced=balanced, tools=tools, effort=effort)
-            deadline = time.monotonic() + RESPONSE_TIMEOUT
+            deadline = time.monotonic() + (WORK_RESPONSE_TIMEOUT if work else RESPONSE_TIMEOUT)
             limit_economy = model_id == model_catalog.AUTO_MODEL and not work_requested
             try:
                 return await _send(payload, key, model, effort, limit_economy, deadline)
@@ -282,7 +283,9 @@ async def _send(payload, key, model, effort, limit_economy, deadline):
     handed_off = False
     upstream = None
     try:
-        outbound = client.build_request("POST", UPSTREAM_URL, json=body, headers={
+        remaining = max(0, deadline - time.monotonic())
+        timeout = httpx.Timeout(30, connect=5, read=remaining)
+        outbound = client.build_request("POST", UPSTREAM_URL, json=body, timeout=timeout, headers={
             "Authorization": f"Bearer {key}",
             "Accept": "text/event-stream" if body.get("stream") else "application/json",
         })

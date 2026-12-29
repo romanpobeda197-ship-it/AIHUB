@@ -90,6 +90,8 @@ import me.rerere.rikkahub.ui.components.ui.ChainOfThought
 import me.rerere.rikkahub.ui.components.ui.Favicon
 import me.rerere.rikkahub.ui.components.ui.FaviconRow
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.data.kaithub.looksLikeCanvasHtml
+import me.rerere.rikkahub.ui.moxy.model.MoxyVisualState
 import me.rerere.rikkahub.ui.modifier.kaitHubPanel
 import me.rerere.rikkahub.ui.modifier.shimmer
 import me.rerere.rikkahub.ui.context.LocalKaitHubProfile
@@ -129,6 +131,7 @@ fun ChatMessage(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     compactWorkDetails: Boolean = false,
     moxy: Boolean = false,
+    canvasMode: Boolean = false,
 ) {
     val message = node.messages[node.selectIndex]
     if (!loading && message.role == MessageRole.ASSISTANT && node.messages.size == 1 && message.parts.isEmptyUIMessage()) {
@@ -210,6 +213,7 @@ fun ChatMessage(
                 onToolApproval = onToolApproval,
                 onToolAnswer = onToolAnswer,
                 onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
+                canvasMode = canvasMode,
                 compactWorkDetails = compactWorkDetails && message.role == MessageRole.ASSISTANT,
             )
 
@@ -324,6 +328,7 @@ private fun MessagePartsBlock(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onUserMessageClick: (() -> Unit)? = null,
     compactWorkDetails: Boolean = false,
+    canvasMode: Boolean = false,
 ) {
     val context = LocalContext.current
     // 消息输出HapticFeedback
@@ -389,6 +394,7 @@ private fun MessagePartsBlock(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
+                                .chatActivityPanel(MoxyVisualState.IDLE)
                                 .clickable { showCompletedSteps = !showCompletedSteps }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -448,6 +454,16 @@ private fun MessagePartsBlock(
                     is UIMessagePart.Text -> {
                         // 只有正在生成的最后一段文字可能停在没写完的语法上
                         val streamingText = loading && block.index == parts.lastIndex
+                        if (canvasMode && role == MessageRole.ASSISTANT && looksLikeCanvasHtml(part.text)) {
+                            var expanded by remember { mutableStateOf(false) }
+                            Text(
+                                text = stringResource(R.string.kaithub_canvas_source_code),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.chatActivityPanel(MoxyVisualState.IDLE)
+                                    .clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                            if (!expanded) return@key
+                        }
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
                                 ChatMessageBubble(

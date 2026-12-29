@@ -120,8 +120,8 @@ internal class KaitHubSharedChat(
 ) {
     private val closed = AtomicBoolean()
     private val network = OkHttpClient.Builder()
-        .callTimeout(100, TimeUnit.SECONDS)
-        .readTimeout(95, TimeUnit.SECONDS)
+        .callTimeout(330, TimeUnit.SECONDS)
+        .readTimeout(315, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
@@ -140,6 +140,10 @@ internal class KaitHubSharedChat(
                     .header("Authorization", "Bearer ${session.token}")
                     .build()
             )
+            if (response.code == 504) {
+                response.close()
+                throw java.net.SocketTimeoutException("Provider timed out")
+            }
             if (response.code == 429) {
                 val limit = response.use {
                     KaitHubModelRateLimit.fromBody(it.peekBody(4096).string())
