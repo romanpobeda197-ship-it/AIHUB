@@ -454,15 +454,15 @@ private fun MessagePartsBlock(
                     is UIMessagePart.Text -> {
                         // 只有正在生成的最后一段文字可能停在没写完的语法上
                         val streamingText = loading && block.index == parts.lastIndex
-                        if (canvasMode && role == MessageRole.ASSISTANT && looksLikeCanvasHtml(part.text)) {
-                            var expanded by remember { mutableStateOf(false) }
+                        val collapsibleCanvas = canvasMode && role == MessageRole.ASSISTANT && looksLikeCanvasHtml(part.text)
+                        var expanded by remember { mutableStateOf(false) }
+                        if (collapsibleCanvas) {
                             Text(
                                 text = stringResource(R.string.kaithub_canvas_source_code),
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.chatActivityPanel(MoxyVisualState.IDLE)
                                     .clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
-                            if (!expanded) return@key
                         }
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
@@ -534,8 +534,10 @@ private fun MessagePartsBlock(
                         }
 
                         // Markdown 由 BetterText 渲染，要用它自己的选择容器；生成中也可以选择
-                        SelectableContent {
-                            textContent()
+                        if (!collapsibleCanvas || expanded) {
+                            SelectableContent {
+                                textContent()
+                            }
                         }
                     }
 
